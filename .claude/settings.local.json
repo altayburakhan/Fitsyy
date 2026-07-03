@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__supabase__apply_migration",
+      "mcp__supabase__get_logs",
+      "mcp__supabase__execute_sql",
+      "Bash(npm install *)",
+      "Bash(node test-onboarding.mjs)",
+      "Bash(npx playwright *)",
+      "Bash(npm run *)",
+      "Bash(pkill -f \"vite\")",
+      "Read(//tmp/**)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "supabase"
+  ]
+}
