@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Mail, Phone, Calendar, DollarSign, X } from 'lucide-react';
+import { UserPlus, Mail, Phone, Calendar, DollarSign, X, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Staff as StaffType } from '../types';
@@ -16,45 +16,174 @@ const avatarGrads = [
   `linear-gradient(135deg, #0ea58a, ${ACCENT})`,
 ];
 
-function StaffModal({ m, onClose }: { m: StaffType; onClose: () => void }) {
+const inp: React.CSSProperties = {
+  background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
+  padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
+  width: '100%', boxSizing: 'border-box',
+};
+const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
+
+function StaffModal({
+  m, onClose, onUpdated, onDeleted,
+}: {
+  m: StaffType;
+  onClose: () => void;
+  onUpdated: (updated: StaffType) => void;
+  onDeleted: (id: string) => void;
+}) {
   const initials = m.name.split(' ').map(n => n[0]).join('').slice(0, 2);
   const grad = avatarGrads[m.name.charCodeAt(0) % avatarGrads.length];
+
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
+  const [form, setForm] = useState({
+    name: m.name,
+    email: m.email,
+    phone: m.phone,
+    role: m.role,
+    salary: m.salary ? String(m.salary) : '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    const { error: err } = await supabase.from('staff').update({
+      name: form.name,
+      email: form.email || null,
+      phone: form.phone || null,
+      role: form.role,
+      salary: form.salary ? parseFloat(form.salary) : null,
+    }).eq('id', m.id);
+
+    if (err) { setError('Kaydedilemedi.'); setSaving(false); return; }
+
+    onUpdated({
+      ...m,
+      name: form.name,
+      email: form.email,
+      phone: form.phone,
+      role: form.role as StaffType['role'],
+      salary: parseFloat(form.salary) || 0,
+    });
+    onClose();
+  }
+
+  async function handleDelete() {
+    setSaving(true);
+    const { error: err } = await supabase.from('staff').delete().eq('id', m.id);
+    if (err) { setError('Silinemedi.'); setSaving(false); return; }
+    onDeleted(m.id);
+    onClose();
+  }
+
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 440 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>Çalışan Detayı</span>
+          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>
+            {mode === 'edit' ? 'Çalışan Düzenle' : mode === 'delete' ? 'Çalışanı Sil' : 'Çalışan Detayı'}
+          </span>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
         </div>
-        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={{ width: 64, height: 64, borderRadius: 16, background: grad, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 20 }}>{initials}</div>
-            <div>
-              <div style={{ color: '#fff', fontWeight: 700, fontSize: 18 }}>{m.name}</div>
-              <span style={{ background: `${ACCENT}15`, color: ACCENT, border: `1px solid ${ACCENT}30`, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 500 }}>{roleLabel[m.role]}</span>
+
+        {/* VIEW */}
+        {mode === 'view' && (
+          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div style={{ width: 64, height: 64, borderRadius: 16, background: grad, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 20 }}>{initials}</div>
+              <div>
+                <div style={{ color: '#fff', fontWeight: 700, fontSize: 18 }}>{m.name}</div>
+                <span style={{ background: `${ACCENT}15`, color: ACCENT, border: `1px solid ${ACCENT}30`, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 500 }}>{roleLabel[m.role]}</span>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {[
+                { Icon: Mail, l: 'E-posta', v: m.email || '-' },
+                { Icon: Phone, l: 'Telefon', v: m.phone || '-' },
+                { Icon: DollarSign, l: 'Maaş', v: m.salary ? `₺${m.salary.toLocaleString('tr-TR')}` : '-' },
+                { Icon: Calendar, l: 'İşe Giriş', v: m.joinDate ? new Date(m.joinDate).toLocaleDateString('tr-TR') : '-' },
+              ].map(({ Icon, l, v }) => (
+                <div key={l} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <Icon size={11} style={{ color: TEXT3 }} />
+                    <span style={{ color: TEXT3, fontSize: 11 }}>{l}</span>
+                  </div>
+                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={() => setMode('edit')} style={{ flex: 1, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: `0 0 16px ${ACCENT}30` }}>Düzenle</button>
+              <button onClick={() => setMode('delete')} style={{ flex: 1, background: '#ef444415', color: '#ef4444', border: '1px solid #ef444430', borderRadius: 12, padding: '11px 0', fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                <Trash2 size={14} /> Sil
+              </button>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            {[
-              { Icon: Mail, l: 'E-posta', v: m.email || '-' },
-              { Icon: Phone, l: 'Telefon', v: m.phone || '-' },
-              { Icon: DollarSign, l: 'Maaş', v: m.salary ? `₺${m.salary.toLocaleString('tr-TR')}` : '-' },
-              { Icon: Calendar, l: 'İşe Giriş', v: m.joinDate ? new Date(m.joinDate).toLocaleDateString('tr-TR') : '-' },
-            ].map(({ Icon, l, v }) => (
-              <div key={l} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Icon size={11} style={{ color: TEXT3 }} />
-                  <span style={{ color: TEXT3, fontSize: 11 }}>{l}</span>
-                </div>
-                <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{v}</div>
+        )}
+
+        {/* EDIT */}
+        {mode === 'edit' && (
+          <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={lbl}>Ad Soyad *</label>
+                <input style={inp} required value={form.name} onChange={e => set('name', e.target.value)} />
               </div>
-            ))}
+              <div>
+                <label style={lbl}>Rol</label>
+                <select style={{ ...inp, cursor: 'pointer' }} value={form.role} onChange={e => set('role', e.target.value)}>
+                  <option value="trainer">Antrenör</option>
+                  <option value="manager">Yönetici</option>
+                  <option value="receptionist">Resepsiyon</option>
+                  <option value="cleaner">Temizlik</option>
+                </select>
+              </div>
+              <div>
+                <label style={lbl}>Maaş (₺)</label>
+                <input style={inp} type="number" value={form.salary} onChange={e => set('salary', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>E-posta</label>
+                <input style={inp} type="email" value={form.email} onChange={e => set('email', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Telefon</label>
+                <input style={inp} value={form.phone} onChange={e => set('phone', e.target.value)} />
+              </div>
+            </div>
+            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+              <button type="button" onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
+              <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+                {saving ? 'Kaydediliyor...' : 'Kaydet'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* DELETE CONFIRM */}
+        {mode === 'delete' && (
+          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div style={{ textAlign: 'center', padding: '8px 0' }}>
+              <div style={{ width: 56, height: 56, borderRadius: 999, background: '#ef444420', border: '1px solid #ef444440', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                <Trash2 size={24} color="#ef4444" />
+              </div>
+              <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, marginBottom: 8 }}>{m.name} silinsin mi?</div>
+              <div style={{ color: TEXT3, fontSize: 13 }}>Bu işlem geri alınamaz. Çalışana ait tüm veriler kalıcı olarak silinir.</div>
+            </div>
+            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
+              <button onClick={handleDelete} disabled={saving} style={{ flex: 1, background: '#ef4444', color: '#fff', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+                {saving ? 'Siliniyor...' : 'Evet, Sil'}
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button style={{ flex: 1, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: `0 0 16px ${ACCENT}30` }}>Düzenle</button>
-            <button style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '11px 0', fontSize: 14, cursor: 'pointer' }}>Mesaj Gönder</button>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -91,9 +220,6 @@ function AddStaffModal({ gymId, onClose, onAdded }: { gymId: string; onClose: ()
     });
     onClose();
   }
-
-  const inp: React.CSSProperties = { background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12, padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none', width: '100%', boxSizing: 'border-box' };
-  const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -231,7 +357,14 @@ export default function Staff() {
         </div>
       )}
 
-      {sel && <StaffModal m={sel} onClose={() => setSel(null)} />}
+      {sel && (
+        <StaffModal
+          m={sel}
+          onClose={() => setSel(null)}
+          onUpdated={updated => setStaff(prev => prev.map(s => s.id === updated.id ? updated : s))}
+          onDeleted={id => setStaff(prev => prev.filter(s => s.id !== id))}
+        />
+      )}
       {addOpen && profile?.gym_id && (
         <AddStaffModal
           gymId={profile.gym_id}
