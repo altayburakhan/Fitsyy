@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Users, Clock, MapPin, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Users, Clock, MapPin, X, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { ClassEvent } from '../types';
@@ -15,6 +15,13 @@ const getDaysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
 const getFirstDay = (y: number, m: number) => { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; };
 const todayStr = () => new Date().toISOString().split('T')[0];
 
+const inp: React.CSSProperties = {
+  background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
+  padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
+  width: '100%', boxSizing: 'border-box',
+};
+const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
+
 function mapEvent(r: Record<string, unknown>): ClassEvent {
   return {
     id: r.id as string,
@@ -29,6 +36,185 @@ function mapEvent(r: Record<string, unknown>): ClassEvent {
     type: r.type as ClassEvent['type'],
     color: ACCENT,
   };
+}
+
+function EventModal({
+  ev, onClose, onUpdated, onDeleted,
+}: {
+  ev: ClassEvent;
+  onClose: () => void;
+  onUpdated: (updated: ClassEvent) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
+  const [form, setForm] = useState({
+    title: ev.title,
+    type: ev.type as string,
+    trainer: ev.trainer,
+    date: ev.date,
+    start_time: ev.startTime,
+    end_time: ev.endTime,
+    capacity: String(ev.capacity),
+    room: ev.room,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    const { data, error: err } = await supabase.from('class_events').update({
+      title: form.title,
+      type: form.type,
+      trainer: form.trainer || null,
+      date: form.date,
+      start_time: form.start_time,
+      end_time: form.end_time,
+      capacity: parseInt(form.capacity) || 20,
+      room: form.room || null,
+    }).eq('id', ev.id).select('*').single();
+
+    if (err) { setError('Kaydedilemedi.'); setSaving(false); return; }
+    onUpdated(mapEvent(data as Record<string, unknown>));
+    onClose();
+  }
+
+  async function handleDelete() {
+    setSaving(true);
+    const { error: err } = await supabase.from('class_events').delete().eq('id', ev.id);
+    if (err) { setError('Silinemedi.'); setSaving(false); return; }
+    onDeleted(ev.id);
+    onClose();
+  }
+
+  const fillPct = Math.min(ev.capacity > 0 ? (ev.enrolled / ev.capacity) * 100 : 0, 100);
+
+  const details: { icon: React.ReactNode; label: string; value: string }[] = [
+    { icon: <Clock size={12} />, label: 'Saat', value: `${ev.startTime} – ${ev.endTime}` },
+    { icon: <MapPin size={12} />, label: 'Salon', value: ev.room || '-' },
+    { icon: <Users size={12} />, label: 'Antrenör', value: ev.trainer || 'Belirtilmemiş' },
+    { icon: null, label: 'Tarih', value: new Date(ev.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) },
+  ];
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 480 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
+          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>
+            {mode === 'edit' ? 'Ders Düzenle' : mode === 'delete' ? 'Ders Sil' : 'Ders Detayı'}
+          </span>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+        </div>
+
+        {/* VIEW */}
+        {mode === 'view' && (
+          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ background: `${ACCENT}15`, color: ACCENT, fontSize: 12, padding: '4px 10px', borderRadius: 999 }}>{typeLabels[ev.type]}</span>
+              <span style={{ color: '#fff', fontWeight: 700, fontSize: 17 }}>{ev.title}</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {details.map(({ icon, label, value }) => (
+                <div key={label} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
+                  <div style={{ color: TEXT3, fontSize: 11, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>{icon}{label}</div>
+                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{value}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ background: ITEM, borderRadius: 12, padding: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ color: TEXT3, fontSize: 12 }}>Doluluk</span>
+                <span style={{ color: ev.enrolled >= ev.capacity ? '#f87171' : TEXT2, fontSize: 12, fontWeight: 500 }}>{ev.enrolled}/{ev.capacity}</span>
+              </div>
+              <div style={{ background: BORDER, borderRadius: 999, height: 6 }}>
+                <div style={{ width: `${fillPct}%`, height: 6, borderRadius: 999, background: ev.enrolled >= ev.capacity ? '#f87171' : ACCENT, boxShadow: `0 0 6px ${ACCENT}50` }} />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={() => setMode('edit')} style={{ flex: 1, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, boxShadow: `0 0 16px ${ACCENT}30` }}>
+                <Pencil size={14} /> Düzenle
+              </button>
+              <button onClick={() => setMode('delete')} style={{ flex: 1, background: '#ef444415', color: '#ef4444', border: '1px solid #ef444430', borderRadius: 12, padding: '11px 0', fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                <Trash2 size={14} /> Sil
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* EDIT */}
+        {mode === 'edit' && (
+          <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={lbl}>Ders Adı *</label>
+                <input style={inp} required value={form.title} onChange={e => set('title', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Tür</label>
+                <select style={{ ...inp, cursor: 'pointer' }} value={form.type} onChange={e => set('type', e.target.value)}>
+                  {Object.entries(typeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+              <div>
+                <label style={lbl}>Antrenör</label>
+                <input style={inp} value={form.trainer} onChange={e => set('trainer', e.target.value)} />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={lbl}>Tarih</label>
+                <input style={inp} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Başlangıç</label>
+                <input style={inp} type="time" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Bitiş</label>
+                <input style={inp} type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Kapasite</label>
+                <input style={inp} type="number" min="1" value={form.capacity} onChange={e => set('capacity', e.target.value)} />
+              </div>
+              <div>
+                <label style={lbl}>Salon / Oda</label>
+                <input style={inp} value={form.room} onChange={e => set('room', e.target.value)} />
+              </div>
+            </div>
+            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+              <button type="button" onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
+              <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+                {saving ? 'Kaydediliyor...' : 'Kaydet'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* DELETE */}
+        {mode === 'delete' && (
+          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div style={{ textAlign: 'center', padding: '8px 0' }}>
+              <div style={{ width: 56, height: 56, borderRadius: 999, background: '#ef444420', border: '1px solid #ef444440', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                <Trash2 size={24} color="#ef4444" />
+              </div>
+              <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, marginBottom: 8 }}>"{ev.title}" silinsin mi?</div>
+              <div style={{ color: TEXT3, fontSize: 13 }}>Bu işlem geri alınamaz.</div>
+            </div>
+            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
+              <button onClick={handleDelete} disabled={saving} style={{ flex: 1, background: '#ef4444', color: '#fff', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+                {saving ? 'Siliniyor...' : 'Evet, Sil'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function AddClassModal({
@@ -76,13 +262,6 @@ function AddClassModal({
     onAdded(mapEvent(data as Record<string, unknown>));
     onClose();
   }
-
-  const inp: React.CSSProperties = {
-    background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
-    padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
-    width: '100%', boxSizing: 'border-box',
-  };
-  const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -152,6 +331,7 @@ export default function CalendarPage() {
   const [events, setEvents] = useState<ClassEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [selEvent, setSelEvent] = useState<ClassEvent | null>(null);
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -264,7 +444,10 @@ export default function CalendarPage() {
             {selEvents.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {selEvents.map(ev => (
-                  <div key={ev.id} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
+                  <div key={ev.id} style={{ background: ITEM, borderRadius: 12, padding: 12, cursor: 'pointer' }}
+                    onClick={() => setSelEvent(ev)}
+                    onMouseEnter={e => (e.currentTarget.style.background = `${ACCENT}10`)}
+                    onMouseLeave={e => (e.currentTarget.style.background = ITEM)}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                       <span style={{ background: `${ACCENT}15`, color: ACCENT, fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>{typeLabels[ev.type]}</span>
                       <span style={{ fontSize: 12, color: ev.enrolled >= ev.capacity ? '#f87171' : TEXT3 }}>{ev.enrolled}/{ev.capacity}</span>
@@ -295,7 +478,10 @@ export default function CalendarPage() {
             {upcoming.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {upcoming.map(ev => (
-                  <div key={ev.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div key={ev.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', borderRadius: 8, padding: '4px 0' }}
+                    onClick={() => { setSelEvent(ev); setSelected(ev.date); setYear(parseInt(ev.date.slice(0, 4))); setMonth(parseInt(ev.date.slice(5, 7)) - 1); }}
+                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.75')}
+                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}>
                     <div style={{ width: 3, height: 32, borderRadius: 99, background: ACCENT, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ color: '#fff', fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</div>
@@ -322,6 +508,15 @@ export default function CalendarPage() {
             setEvents(prev => [...prev, ev].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)));
             setSelected(ev.date);
           }}
+        />
+      )}
+
+      {selEvent && (
+        <EventModal
+          ev={selEvent}
+          onClose={() => setSelEvent(null)}
+          onUpdated={updated => setEvents(prev => prev.map(e => e.id === updated.id ? updated : e))}
+          onDeleted={id => setEvents(prev => prev.filter(e => e.id !== id))}
         />
       )}
     </div>
