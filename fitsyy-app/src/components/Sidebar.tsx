@@ -7,17 +7,27 @@ import { ACCENT, BORDER, TEXT2, TEXT3 } from '../theme';
 import { useAuth } from '../contexts/AuthContext';
 
 const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/members', icon: Users, label: 'Uyeler' },
-  { to: '/calendar', icon: Calendar, label: 'Takvim' },
-  { to: '/staff', icon: UserCheck, label: 'Calisanlar' },
-  { to: '/finance', icon: TrendingUp, label: 'Finans' },
-  { to: '/activities', icon: Activity, label: 'Aktiviteler' },
+  { to: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['owner', 'manager', 'employee'] },
+  { to: '/members', icon: Users, label: 'Uyeler', roles: ['owner', 'manager', 'employee'] },
+  { to: '/calendar', icon: Calendar, label: 'Takvim', roles: ['owner', 'manager', 'employee'] },
+  { to: '/staff', icon: UserCheck, label: 'Calisanlar', roles: ['owner', 'manager'] },
+  { to: '/finance', icon: TrendingUp, label: 'Finans', roles: ['owner', 'manager'] },
+  { to: '/activities', icon: Activity, label: 'Aktiviteler', roles: ['owner', 'manager', 'employee'] },
 ];
+
+const roleLabels: Record<string, string> = {
+  owner: 'Salon Sahibi',
+  manager: 'Yönetici',
+  employee: 'Çalışan',
+};
 
 export default function Sidebar() {
   const { signOut, profile } = useAuth();
   const navigate = useNavigate();
+
+  const visibleNavItems = navItems.filter(({ roles }) =>
+    roles.includes(profile?.role ?? '')
+  );
 
   async function handleSignOut() {
     await signOut();
@@ -40,7 +50,7 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav style={{ flex: 1, padding: '12px', overflowY: 'auto' }}>
-        {navItems.map(({ to, icon: Icon, label }) => (
+        {visibleNavItems.map(({ to, icon: Icon, label }) => (
           <NavLink
             key={to}
             to={to}
@@ -92,7 +102,7 @@ export default function Sidebar() {
         </div>
         <div>
           <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{profile?.full_name ?? 'Kullanıcı'}</div>
-          <div style={{ color: TEXT3, fontSize: 11 }}>{profile?.role ?? ''}</div>
+          <div style={{ color: TEXT3, fontSize: 11 }}>{roleLabels[profile?.role ?? ''] ?? profile?.role ?? ''}</div>
         </div>
       </div>
     </aside>

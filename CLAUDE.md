@@ -106,7 +106,7 @@ create table profiles (
   id uuid primary key references auth.users on delete cascade,
   gym_id uuid references gyms(id) on delete cascade,
   full_name text,
-  role text check (role in ('owner', 'manager', 'trainer', 'receptionist')) default 'owner',
+  role text check (role in ('owner', 'manager', 'employee')) default 'owner',
   created_at timestamptz default now()
 );
 
@@ -221,9 +221,10 @@ Multi-tenant yapıda kullanıcıların rolleri `profiles.role` kolonu ile yönet
 | Rol | Açıklama | Erişim |
 |---|---|---|
 | `owner` | Salon sahibi | Tüm veriler, ayarlar, finans |
-| `manager` | Yönetici | Üyeler, çalışanlar, takvim, finans (okuma) |
-| `trainer` | Antrenör | Yalnızca kendi dersleri ve üye listesi |
-| `receptionist` | Resepsiyon | Üyeler ve takvim |
+| `manager` | Yönetici | Üyeler, çalışanlar, takvim, finans |
+| `employee` | Çalışan | Üyeler, takvim, aktiviteler (finans ve çalışanlar hariç) |
+
+> Not: `profiles.role` (auth/RBAC rolü) ile `staff.role` (çalışan tablosundaki iş unvanı: `trainer`, `receptionist`, `manager`, `cleaner`) birbirinden bağımsızdır — karıştırma.
 
 ### 3.2 Auth Trigger — Yeni Kullanıcıya Otomatik Profil
 

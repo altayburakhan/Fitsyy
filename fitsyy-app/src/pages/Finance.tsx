@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { TrendingUp, TrendingDown, DollarSign, PlusCircle, ArrowUpRight, ArrowDownRight, X } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, PlusCircle, ArrowUpRight, ArrowDownRight, X, Trash2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -163,6 +163,8 @@ export default function Finance() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'all' | 'income' | 'expense'>('all');
   const [addOpen, setAddOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!profile?.gym_id) return;
@@ -315,7 +317,7 @@ export default function Finance() {
         {filtered.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
             {filtered.map(t => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 14, background: ITEM, borderRadius: 12, padding: '12px 14px' }}>
+              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 14, background: confirmDeleteId === t.id ? '#1a0a0a' : ITEM, borderRadius: 12, padding: '12px 14px', border: `1px solid ${confirmDeleteId === t.id ? '#ef444430' : 'transparent'}`, transition: 'all .2s' }}>
                 <div style={{ width: 40, height: 40, borderRadius: 12, background: t.type === 'income' ? `${ACCENT}15` : '#1a1a2a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                   {catIcons[t.category] ?? '💰'}
                 </div>
@@ -332,14 +334,41 @@ export default function Finance() {
                     )}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                  <span style={{ color: t.type === 'income' ? ACCENT : '#f87171', fontSize: 14, fontWeight: 700 }}>
-                    {t.type === 'income' ? '+' : '-'}₺{t.amount.toLocaleString('tr-TR')}
-                  </span>
-                  {t.type === 'income'
-                    ? <TrendingUp size={14} style={{ color: ACCENT }} />
-                    : <TrendingDown size={14} color="#f87171" />}
-                </div>
+                {confirmDeleteId === t.id ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    <span style={{ color: '#f87171', fontSize: 12 }}>Silinsin mi?</span>
+                    <button onClick={() => setConfirmDeleteId(null)} style={{ background: ITEM, border: `1px solid ${BORDER}`, color: TEXT2, borderRadius: 8, padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>İptal</button>
+                    <button
+                      disabled={deleting}
+                      onClick={async () => {
+                        setDeleting(true);
+                        await supabase.from('transactions').delete().eq('id', t.id);
+                        setTransactions(prev => prev.filter(x => x.id !== t.id));
+                        setConfirmDeleteId(null);
+                        setDeleting(false);
+                      }}
+                      style={{ background: '#ef4444', border: 'none', color: '#fff', borderRadius: 8, padding: '4px 10px', fontSize: 12, fontWeight: 700, cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.6 : 1 }}>
+                      Sil
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    <span style={{ color: t.type === 'income' ? ACCENT : '#f87171', fontSize: 14, fontWeight: 700 }}>
+                      {t.type === 'income' ? '+' : '-'}₺{t.amount.toLocaleString('tr-TR')}
+                    </span>
+                    {t.type === 'income'
+                      ? <TrendingUp size={14} style={{ color: ACCENT }} />
+                      : <TrendingDown size={14} color="#f87171" />}
+                    <button
+                      onClick={() => setConfirmDeleteId(t.id)}
+                      style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center' }}
+                      onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
+                      onMouseLeave={e => (e.currentTarget.style.color = TEXT3)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

@@ -1,5 +1,11 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(*)",
+      "Edit(*)",
+      "Write(*)",
+      "Read(*)"
+    ],
     "deny": [
       "Read(/mnt/c/Users/Burakhan/Desktop/Projects/Fitsyy-main/fitsyy-app/.env.local)"
     ]

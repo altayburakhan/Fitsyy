@@ -30,6 +30,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RoleRoute({ roles, children }: { roles: string[]; children: React.ReactNode }) {
+  const { profile } = useAuth();
+  if (!profile) return null;
+  if (!roles.includes(profile.role)) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
 function AppRoutes() {
   const { user, profile, loading } = useAuth();
   if (loading) return null;
@@ -45,8 +52,8 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
       <Route path="/members" element={<ProtectedRoute><Layout><Members /></Layout></ProtectedRoute>} />
       <Route path="/calendar" element={<ProtectedRoute><Layout><CalendarPage /></Layout></ProtectedRoute>} />
-      <Route path="/staff" element={<ProtectedRoute><Layout><Staff /></Layout></ProtectedRoute>} />
-      <Route path="/finance" element={<ProtectedRoute><Layout><Finance /></Layout></ProtectedRoute>} />
+      <Route path="/staff" element={<ProtectedRoute><RoleRoute roles={['owner', 'manager']}><Layout><Staff /></Layout></RoleRoute></ProtectedRoute>} />
+      <Route path="/finance" element={<ProtectedRoute><RoleRoute roles={['owner', 'manager']}><Layout><Finance /></Layout></RoleRoute></ProtectedRoute>} />
       <Route path="/activities" element={<ProtectedRoute><Layout><Activities /></Layout></ProtectedRoute>} />
     </Routes>
   );

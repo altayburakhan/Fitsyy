@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Mail, Phone, Calendar, DollarSign, X, Trash2 } from 'lucide-react';
+import { UserPlus, Mail, Phone, Calendar, DollarSign, X, Trash2, Send, Clock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Staff as StaffType } from '../types';
 import { ACCENT, CARD, BORDER, ITEM, TEXT2, TEXT3 } from '../theme';
 
 const roleLabel: Record<StaffType['role'], string> = { manager: 'Yönetici', trainer: 'Antrenör', receptionist: 'Resepsiyon', cleaner: 'Temizlik' };
+
+interface Invite {
+  id: string;
+  email: string;
+  role: 'manager' | 'employee';
+  created_at: string;
+}
+
+const inviteRoleLabel: Record<Invite['role'], string> = { manager: 'Yönetici', employee: 'Çalışan' };
 
 const avatarGrads = [
   `linear-gradient(135deg, ${ACCENT}, #1ac490)`,
@@ -269,13 +278,81 @@ function AddStaffModal({ gymId, onClose, onAdded }: { gymId: string; onClose: ()
   );
 }
 
+function InviteModal({ onClose, onInvited }: { onClose: () => void; onInvited: (i: Invite) => void }) {
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Invite['role']>('employee');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    const { data, error: err } = await supabase.functions.invoke('send-invite', {
+      body: { email: email.trim(), role },
+    });
+
+    if (err || data?.error) { setError(data?.error ?? 'Davet gönderilemedi.'); setSaving(false); return; }
+
+    onInvited(data.invite as Invite);
+    setSaving(false);
+
+    if (data.emailSent) {
+      onClose();
+      return;
+    }
+
+    setNotice(`Davet oluşturuldu. Otomatik email henüz gönderilemiyor (domain doğrulaması bekleniyor) — bu adrese kayıt linkini kendin ilet: ${window.location.origin}/login`);
+  }
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 440 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
+          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>Ekibe Davet Gönder</span>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+        </div>
+        <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ color: TEXT3, fontSize: 13, margin: 0 }}>
+            Davet edilen kişi bu e-posta ile "Kayıt Ol" sayfasından hesap oluşturduğunda otomatik olarak salonuna, seçtiğin rolle eklenir.
+          </p>
+          <div>
+            <label style={lbl}>E-posta *</label>
+            <input style={inp} type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="ornek@mail.com" />
+          </div>
+          <div>
+            <label style={lbl}>Rol</label>
+            <select style={{ ...inp, cursor: 'pointer' }} value={role} onChange={e => setRole(e.target.value as Invite['role'])}>
+              <option value="employee">Çalışan</option>
+              <option value="manager">Yönetici</option>
+            </select>
+          </div>
+          {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
+          {notice && <div style={{ background: `${ACCENT}15`, border: `1px solid ${ACCENT}40`, borderRadius: 10, padding: '10px 14px', color: ACCENT, fontSize: 13 }}>{notice}</div>}
+          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+            <button type="button" onClick={onClose} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
+            <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, boxShadow: `0 0 16px ${ACCENT}30` }}>
+              {saving ? 'Gönderiliyor...' : 'Davet Gönder'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function Staff() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const [staff, setStaff] = useState<StaffType[]>([]);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<StaffType | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [fRole, setFRole] = useState('all');
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   useEffect(() => {
     if (!profile?.gym_id) return;
@@ -293,7 +370,20 @@ export default function Staff() {
         })));
         setLoading(false);
       });
+
+    supabase
+      .from('invites')
+      .select('id, email, role, created_at')
+      .eq('gym_id', profile.gym_id)
+      .is('accepted_at', null)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setInvites((data ?? []) as Invite[]));
   }, [profile?.gym_id]);
+
+  async function revokeInvite(id: string) {
+    await supabase.from('invites').delete().eq('id', id);
+    setInvites(prev => prev.filter(i => i.id !== id));
+  }
 
   const filtered = fRole === 'all' ? staff : staff.filter(s => s.role === fRole);
   const totalSalary = staff.reduce((s, m) => s + m.salary, 0);
@@ -311,10 +401,36 @@ export default function Staff() {
           <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 700, margin: 0 }}>Çalışan Yönetimi</h2>
           <p style={{ color: TEXT2, fontSize: 14, marginTop: 4 }}>{staff.length} çalışan · ₺{totalSalary.toLocaleString('tr-TR')} maaş</p>
         </div>
-        <button onClick={() => setAddOpen(true)} style={{ background: ACCENT, color: '#000', border: 'none', padding: '10px 18px', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: `0 0 24px ${ACCENT}40` }}>
-          <UserPlus size={16} /> Çalışan Ekle
-        </button>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={() => setInviteOpen(true)} style={{ background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, padding: '10px 18px', borderRadius: 12, fontWeight: 600, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Send size={16} /> Ekibe Davet Gönder
+          </button>
+          <button onClick={() => setAddOpen(true)} style={{ background: ACCENT, color: '#000', border: 'none', padding: '10px 18px', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: `0 0 24px ${ACCENT}40` }}>
+            <UserPlus size={16} /> Çalışan Ekle
+          </button>
+        </div>
       </div>
+
+      {invites.length > 0 && (
+        <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ color: TEXT2, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Clock size={14} /> Bekleyen Davetler ({invites.length})
+          </div>
+          {invites.map(i => (
+            <div key={i.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: ITEM, borderRadius: 12, padding: '10px 14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ color: '#fff', fontSize: 13 }}>{i.email}</span>
+                <span style={{ background: `${ACCENT}15`, color: ACCENT, border: `1px solid ${ACCENT}30`, borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 500 }}>{inviteRoleLabel[i.role]}</span>
+              </div>
+              <button onClick={() => revokeInvite(i.id)} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer', padding: 4 }}
+                onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
+                onMouseLeave={e => (e.currentTarget.style.color = TEXT3)}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {[['all', 'Tümü'], ['manager', 'Yönetici'], ['trainer', 'Antrenör'], ['receptionist', 'Resepsiyon'], ['cleaner', 'Temizlik']].map(([v, l]) => (
@@ -370,6 +486,12 @@ export default function Staff() {
           gymId={profile.gym_id}
           onClose={() => setAddOpen(false)}
           onAdded={s => setStaff(prev => [s, ...prev])}
+        />
+      )}
+      {inviteOpen && profile?.gym_id && user && (
+        <InviteModal
+          onClose={() => setInviteOpen(false)}
+          onInvited={i => setInvites(prev => [i, ...prev])}
         />
       )}
     </div>
