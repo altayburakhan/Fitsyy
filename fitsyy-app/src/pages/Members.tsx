@@ -1,13 +1,25 @@
 import { useState, useEffect } from 'react';
-import { Search, UserPlus, Award, X, ChevronRight, Trash2, Upload, ChevronDown } from 'lucide-react';
+import { Search, UserPlus, Award, ChevronRight, Trash2, Upload, ChevronDown, Pencil } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Member } from '../types';
-import { ACCENT, CARD, BORDER, ITEM, TEXT2, TEXT3 } from '../theme';
+import { ACCENT } from '../theme';
+import { Modal } from '../components/ui/Modal';
+import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Select } from '../components/ui/Select';
+import { Label } from '../components/ui/Label';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { LoadingState } from '../components/ui/LoadingState';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ErrorBanner } from '../components/ui/ErrorBanner';
+import { DeleteConfirmPanel } from '../components/ui/DeleteConfirmPanel';
+import { cn } from '../lib/utils';
 
 const planLabel = { basic: 'Basic', standard: 'Standard', premium: 'Premium' };
-const statusDot = { active: ACCENT, inactive: '#ef4444', frozen: '#f59e0b' };
+const statusDotClass = { active: 'bg-mint-500', inactive: 'bg-error', frozen: 'bg-warning' };
 const statusLabel = { active: 'Aktif', inactive: 'Pasif', frozen: 'Dondurulmuş' };
 
 const avatarGrads = [
@@ -17,13 +29,6 @@ const avatarGrads = [
   `linear-gradient(135deg, ${ACCENT}, #0d9e78)`,
   `linear-gradient(135deg, #2dd4a0, #1a8f6a)`,
 ];
-
-const inp: React.CSSProperties = {
-  background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
-  padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
-  width: '100%', boxSizing: 'border-box',
-};
-const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
 
 // --- CSV/Excel import helpers ---
 
@@ -81,6 +86,7 @@ function ImportModal({ gymId, onClose, onImported }: {
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<{ ok: number; fail: number } | null>(null);
   const [error, setError] = useState('');
+  const [dragActive, setDragActive] = useState(false);
 
   async function loadFile(file: File) {
     setFileName(file.name);
@@ -162,122 +168,124 @@ function ImportModal({ gymId, onClose, onImported }: {
   const previewRows = rows.slice(0, 5);
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 680, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>CSV / Excel İçe Aktar</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="CSV / Excel İçe Aktar"
+      className="max-w-[680px]"
+      footer={
+        <div className="flex gap-2.5">
+          <Button variant="secondary" onClick={onClose} className="flex-1">
+            {result ? 'Kapat' : 'İptal'}
+          </Button>
+          {hasData && !result && (
+            <Button onClick={handleImport} disabled={importing} className="flex-[2] shadow-glow-sm">
+              {importing ? 'Aktarılıyor...' : `${rows.length} Üyeyi Aktar`}
+            </Button>
+          )}
         </div>
+      }
+    >
+      <div className="mt-2 flex flex-col gap-5">
 
-        {/* Body */}
-        <div style={{ padding: 24, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 20, flex: 1 }}>
+        {/* Dropzone */}
+        {!hasData && !parsing && (
+          <label
+            className={cn(
+              'flex flex-col items-center gap-3.5 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors',
+              dragActive ? 'border-mint-500' : 'border-line'
+            )}
+            onDragOver={e => { e.preventDefault(); setDragActive(true); }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={e => { e.preventDefault(); setDragActive(false); const f = e.dataTransfer.files[0]; if (f) loadFile(f); }}
+          >
+            <Upload size={36} className="text-ink-faint" />
+            <div>
+              <div className="text-[15px] font-medium text-white">Dosya seç veya buraya sürükle</div>
+              <div className="mt-1.5 text-sm text-ink-faint">CSV, Excel (.xlsx, .xls)</div>
+            </div>
+            <div className="rounded-sm border border-line bg-surface-item px-5 py-2 text-sm text-ink-muted">Dosya Seç</div>
+            <input type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={handleInput} />
+          </label>
+        )}
 
-          {/* Dropzone */}
-          {!hasData && !parsing && (
-            <label
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '48px 24px', border: `2px dashed ${BORDER}`, borderRadius: 16, cursor: 'pointer', textAlign: 'center', transition: 'border-color .2s' }}
-              onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = ACCENT; }}
-              onDragLeave={e => { e.currentTarget.style.borderColor = BORDER; }}
-              onDrop={e => { e.preventDefault(); e.currentTarget.style.borderColor = BORDER; const f = e.dataTransfer.files[0]; if (f) loadFile(f); }}
-            >
-              <Upload size={36} color={TEXT3} />
-              <div>
-                <div style={{ color: '#fff', fontWeight: 500, fontSize: 15 }}>Dosya seç veya buraya sürükle</div>
-                <div style={{ color: TEXT3, fontSize: 13, marginTop: 6 }}>CSV, Excel (.xlsx, .xls)</div>
+        {parsing && (
+          <div className="py-12 text-center text-sm text-ink-faint">Dosya okunuyor...</div>
+        )}
+
+        {hasData && !parsing && (
+          <>
+            {/* File badge */}
+            <div className="flex items-center gap-2.5 rounded-md border border-mint-500/30 bg-mint-500/10 px-4 py-2.5">
+              <div className="size-2 shrink-0 rounded-pill bg-mint-500" />
+              <span className="flex-1 text-sm text-white">{fileName}</span>
+              <span className="text-sm text-ink-faint">{rows.length} satır</span>
+            </div>
+
+            {/* Column mapping */}
+            <div>
+              <div className="mb-2.5 text-sm font-medium text-ink-muted">Sütun Eşleştirme</div>
+              <div className="flex flex-col gap-2">
+                {headers.map(h => (
+                  <div key={h} className="grid grid-cols-[1fr_24px_1fr] items-center gap-2">
+                    <div className="truncate rounded-sm bg-surface-item px-3 py-2 text-sm text-ink-muted">{h}</div>
+                    <span className="text-center text-xs text-ink-faint">→</span>
+                    <select
+                      value={colMap[h] ?? ''}
+                      onChange={e => setColMap(m => ({ ...m, [h]: e.target.value }))}
+                      className={cn(
+                        'cursor-pointer rounded-sm border bg-surface-inset px-3 py-2 text-sm outline-none',
+                        colMap[h] ? 'border-mint-500/60 text-white' : 'border-line text-ink-faint'
+                      )}
+                    >
+                      <option value="">— yoksay —</option>
+                      {Object.entries(FIELD_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </div>
+                ))}
               </div>
-              <div style={{ background: ITEM, border: `1px solid ${BORDER}`, borderRadius: 10, padding: '8px 20px', color: TEXT2, fontSize: 13 }}>Dosya Seç</div>
-              <input type="file" accept=".csv,.xlsx,.xls" style={{ display: 'none' }} onChange={handleInput} />
-            </label>
-          )}
+            </div>
 
-          {parsing && (
-            <div style={{ textAlign: 'center', padding: '48px 0', color: TEXT3, fontSize: 14 }}>Dosya okunuyor...</div>
-          )}
-
-          {hasData && !parsing && (
-            <>
-              {/* File badge */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: `${ACCENT}10`, border: `1px solid ${ACCENT}30`, borderRadius: 12, padding: '10px 16px' }}>
-                <div style={{ width: 8, height: 8, borderRadius: 999, background: ACCENT, flexShrink: 0 }} />
-                <span style={{ color: '#fff', fontSize: 14, flex: 1 }}>{fileName}</span>
-                <span style={{ color: TEXT3, fontSize: 13 }}>{rows.length} satır</span>
-              </div>
-
-              {/* Column mapping */}
-              <div>
-                <div style={{ color: TEXT2, fontSize: 13, fontWeight: 500, marginBottom: 10 }}>Sütun Eşleştirme</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {headers.map(h => (
-                    <div key={h} style={{ display: 'grid', gridTemplateColumns: '1fr 24px 1fr', alignItems: 'center', gap: 8 }}>
-                      <div style={{ background: ITEM, borderRadius: 8, padding: '9px 12px', color: TEXT2, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h}</div>
-                      <span style={{ color: TEXT3, fontSize: 12, textAlign: 'center' }}>→</span>
-                      <select
-                        value={colMap[h] ?? ''}
-                        onChange={e => setColMap(m => ({ ...m, [h]: e.target.value }))}
-                        style={{ background: '#080810', border: `1px solid ${colMap[h] ? ACCENT + '60' : BORDER}`, borderRadius: 8, padding: '9px 12px', color: colMap[h] ? '#fff' : TEXT3, fontSize: 13, outline: 'none', cursor: 'pointer' }}
-                      >
-                        <option value="">— yoksay —</option>
-                        {Object.entries(FIELD_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Preview table */}
-              <div>
-                <div style={{ color: TEXT2, fontSize: 13, fontWeight: 500, marginBottom: 8 }}>Önizleme (ilk {previewRows.length} satır)</div>
-                <div style={{ overflowX: 'auto', borderRadius: 12, border: `1px solid ${BORDER}` }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                    <thead>
-                      <tr>
+            {/* Preview table */}
+            <div>
+              <div className="mb-2 text-sm font-medium text-ink-muted">Önizleme (ilk {previewRows.length} satır)</div>
+              <div className="overflow-x-auto rounded-md border border-line">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr>
+                      {headers.map(h => (
+                        <th key={h} className="whitespace-nowrap border-b border-line bg-surface-item px-3 py-2 text-left text-ink-faint">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewRows.map((r, i) => (
+                      <tr key={i}>
                         {headers.map(h => (
-                          <th key={h} style={{ padding: '8px 12px', textAlign: 'left', color: TEXT3, background: ITEM, borderBottom: `1px solid ${BORDER}`, whiteSpace: 'nowrap' }}>{h}</th>
+                          <td key={h} className={cn('whitespace-nowrap px-3 py-2 text-ink-muted', i < previewRows.length - 1 && 'border-b border-line')}>{r[h]}</td>
                         ))}
                       </tr>
-                    </thead>
-                    <tbody>
-                      {previewRows.map((r, i) => (
-                        <tr key={i}>
-                          {headers.map(h => (
-                            <td key={h} style={{ padding: '8px 12px', color: TEXT2, borderBottom: i < previewRows.length - 1 ? `1px solid ${BORDER}` : 'none', whiteSpace: 'nowrap' }}>{r[h]}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
+            </div>
 
-              {/* Result */}
-              {result && (
-                <div style={{ background: result.fail === 0 ? `${ACCENT}10` : '#f59e0b10', border: `1px solid ${result.fail === 0 ? ACCENT + '40' : '#f59e0b40'}`, borderRadius: 12, padding: '14px 18px', color: result.fail === 0 ? ACCENT : '#f59e0b', fontSize: 14, fontWeight: 500 }}>
-                  {result.ok} üye başarıyla eklendi{result.fail > 0 ? `, ${result.fail} satır atlandı` : ''}.
-                </div>
-              )}
-            </>
-          )}
+            {/* Result */}
+            {result && (
+              <div className={cn(
+                'rounded-md border px-[18px] py-3.5 text-sm font-medium',
+                result.fail === 0 ? 'border-mint-500/40 bg-mint-500/10 text-mint-500' : 'border-warning/40 bg-warning/10 text-warning'
+              )}>
+                {result.ok} üye başarıyla eklendi{result.fail > 0 ? `, ${result.fail} satır atlandı` : ''}.
+              </div>
+            )}
+          </>
+        )}
 
-          {error && (
-            <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div style={{ padding: '16px 24px', borderTop: `1px solid ${BORDER}`, flexShrink: 0, display: 'flex', gap: 10 }}>
-          <button onClick={onClose} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>
-            {result ? 'Kapat' : 'İptal'}
-          </button>
-          {hasData && !result && (
-            <button onClick={handleImport} disabled={importing} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: importing ? 'not-allowed' : 'pointer', opacity: importing ? 0.7 : 1, boxShadow: `0 0 16px ${ACCENT}30` }}>
-              {importing ? 'Aktarılıyor...' : `${rows.length} Üyeyi Aktar`}
-            </button>
-          )}
-        </div>
+        {error && <ErrorBanner>{error}</ErrorBanner>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -287,30 +295,27 @@ function MemberCard({ m, onSelect }: { m: Member; onSelect: (m: Member) => void 
   const initials = m.name.split(' ').map(n => n[0]).join('').slice(0, 2);
   const grad = avatarGrads[m.name.charCodeAt(0) % avatarGrads.length];
   return (
-    <div onClick={() => onSelect(m)}
-      style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20, cursor: 'pointer' }}
-      onMouseEnter={e => (e.currentTarget.style.borderColor = `${ACCENT}60`)}
-      onMouseLeave={e => (e.currentTarget.style.borderColor = BORDER)}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 999, background: grad, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 13 }}>{initials}</div>
+    <Card interactive onClick={() => onSelect(m)}>
+      <div className="mb-3.5 flex items-start justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-11 items-center justify-center rounded-pill text-sm font-bold text-black" style={{ background: grad }}>{initials}</div>
           <div>
-            <div style={{ color: '#fff', fontWeight: 600, fontSize: 14 }}>{m.name}</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 999, background: statusDot[m.status], display: 'inline-block' }} />
-              <span style={{ color: TEXT3, fontSize: 12 }}>{statusLabel[m.status]}</span>
+            <div className="text-sm font-semibold text-white">{m.name}</div>
+            <div className="mt-1 flex items-center gap-1.5">
+              <span className={cn('inline-block size-1.5 rounded-pill', statusDotClass[m.status])} />
+              <span className="text-xs text-ink-faint">{statusLabel[m.status]}</span>
             </div>
           </div>
         </div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ background: `${ACCENT}15`, color: ACCENT, border: `1px solid ${ACCENT}30`, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 500 }}>{planLabel[m.plan]}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: TEXT3, fontSize: 12 }}><Award size={12} />{m.attendanceThisMonth} gün</span>
-          <ChevronRight size={14} style={{ color: TEXT3 }} />
+      <div className="flex items-center justify-between">
+        <Badge tone="mint">{planLabel[m.plan]}</Badge>
+        <div className="flex items-center gap-2.5">
+          <span className="flex items-center gap-1 text-xs text-ink-faint"><Award size={14} />{m.attendanceThisMonth} gün</span>
+          <ChevronRight size={14} className="text-ink-faint" />
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -362,140 +367,130 @@ function MemberModal({
     onClose();
   }
 
+  const title = mode === 'edit' ? 'Üye Düzenle' : mode === 'delete' ? 'Üyeyi Sil' : 'Üye Detayı';
+
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 440 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>
-            {mode === 'edit' ? 'Üye Düzenle' : mode === 'delete' ? 'Üyeyi Sil' : 'Üye Detayı'}
-          </span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+    <Modal isOpen onClose={onClose} title={title} className="max-w-[440px]">
+      {mode === 'view' && (
+        <div className="mt-2 flex flex-col gap-[18px]">
+          <div className="flex items-center gap-4">
+            <div className="flex size-16 items-center justify-center rounded-lg text-xl font-bold text-black" style={{ background: grad }}>{initials}</div>
+            <div>
+              <div className="text-lg font-bold text-white">{m.name}</div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className={cn('inline-block size-2 rounded-pill', statusDotClass[m.status])} />
+                <span className="text-sm text-ink-muted">{statusLabel[m.status]}</span>
+                <Badge tone="mint">{planLabel[m.plan]}</Badge>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              ['E-posta', m.email || '-'],
+              ['Telefon', m.phone || '-'],
+              ['Yaş', m.age ? `${m.age} yaşında` : '-'],
+              ['Cinsiyet', m.gender === 'male' ? 'Erkek' : 'Kadın'],
+              ['Kayıt', m.joinDate ? new Date(m.joinDate).toLocaleDateString('tr-TR') : '-'],
+              ['Yenileme', m.renewalDate ? new Date(m.renewalDate).toLocaleDateString('tr-TR') : '-'],
+            ].map(([l, v]) => (
+              <div key={l} className="rounded-md bg-surface-item p-3">
+                <div className="mb-1 text-xs text-ink-faint">{l}</div>
+                <div className="text-sm font-medium text-white">{v}</div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-md bg-surface-item p-4">
+            <div className="mb-2 text-xs text-ink-faint">Bu Ayki Katılım</div>
+            <div className="flex items-end gap-2">
+              <span className="text-[32px] font-bold text-white">{m.attendanceThisMonth}</span>
+              <span className="mb-1 text-sm text-ink-faint">/ 30 gün</span>
+            </div>
+            <div className="mt-2.5 h-1.5 rounded-pill bg-line">
+              <div
+                className="h-1.5 rounded-pill bg-mint-500 shadow-glow-md"
+                style={{ width: `${Math.min(100, (m.attendanceThisMonth / 30) * 100)}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex gap-2.5">
+            <Button onClick={() => setMode('edit')} className="flex-1 shadow-glow-sm">
+              <Pencil size={14} /> Düzenle
+            </Button>
+            <Button variant="danger" onClick={() => setMode('delete')} className="flex-1">
+              <Trash2 size={14} /> Sil
+            </Button>
+          </div>
         </div>
+      )}
 
-        {mode === 'view' && (
-          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div style={{ width: 64, height: 64, borderRadius: 16, background: grad, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000', fontWeight: 700, fontSize: 20 }}>{initials}</div>
-              <div>
-                <div style={{ color: '#fff', fontWeight: 700, fontSize: 18 }}>{m.name}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: 999, background: statusDot[m.status], display: 'inline-block' }} />
-                  <span style={{ color: TEXT2, fontSize: 13 }}>{statusLabel[m.status]}</span>
-                  <span style={{ background: `${ACCENT}15`, color: ACCENT, border: `1px solid ${ACCENT}30`, borderRadius: 999, padding: '2px 8px', fontSize: 12 }}>{planLabel[m.plan]}</span>
-                </div>
-              </div>
+      {mode === 'edit' && (
+        <form onSubmit={handleSave} className="mt-2 flex flex-col gap-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <Label>Ad Soyad *</Label>
+              <Input required value={form.name} onChange={e => set('name', e.target.value)} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              {[
-                ['E-posta', m.email || '-'],
-                ['Telefon', m.phone || '-'],
-                ['Yaş', m.age ? `${m.age} yaşında` : '-'],
-                ['Cinsiyet', m.gender === 'male' ? 'Erkek' : 'Kadın'],
-                ['Kayıt', m.joinDate ? new Date(m.joinDate).toLocaleDateString('tr-TR') : '-'],
-                ['Yenileme', m.renewalDate ? new Date(m.renewalDate).toLocaleDateString('tr-TR') : '-'],
-              ].map(([l, v]) => (
-                <div key={l} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
-                  <div style={{ color: TEXT3, fontSize: 11, marginBottom: 4 }}>{l}</div>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{v}</div>
-                </div>
-              ))}
+            <div>
+              <Label>E-posta</Label>
+              <Input type="email" value={form.email} onChange={e => set('email', e.target.value)} />
             </div>
-            <div style={{ background: ITEM, borderRadius: 12, padding: 16 }}>
-              <div style={{ color: TEXT3, fontSize: 12, marginBottom: 8 }}>Bu Ayki Katılım</div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-                <span style={{ color: '#fff', fontSize: 32, fontWeight: 700 }}>{m.attendanceThisMonth}</span>
-                <span style={{ color: TEXT3, fontSize: 14, marginBottom: 4 }}>/ 30 gün</span>
-              </div>
-              <div style={{ marginTop: 10, background: BORDER, borderRadius: 999, height: 6 }}>
-                <div style={{ width: `${Math.min(100, (m.attendanceThisMonth / 30) * 100)}%`, height: 6, borderRadius: 999, background: ACCENT, boxShadow: `0 0 8px ${ACCENT}60` }} />
-              </div>
+            <div>
+              <Label>Telefon</Label>
+              <Input value={form.phone} onChange={e => set('phone', e.target.value)} />
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setMode('edit')} style={{ flex: 1, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: `0 0 16px ${ACCENT}30` }}>Düzenle</button>
-              <button onClick={() => setMode('delete')} style={{ flex: 1, background: '#ef444415', color: '#ef4444', border: '1px solid #ef444430', borderRadius: 12, padding: '11px 0', fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                <Trash2 size={14} /> Sil
-              </button>
+            <div>
+              <Label>Paket</Label>
+              <Select value={form.plan} onChange={e => set('plan', e.target.value)}>
+                <option value="basic">Basic</option>
+                <option value="standard">Standard</option>
+                <option value="premium">Premium</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Durum</Label>
+              <Select value={form.status} onChange={e => set('status', e.target.value)}>
+                <option value="active">Aktif</option>
+                <option value="inactive">Pasif</option>
+                <option value="frozen">Dondurulmuş</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Cinsiyet</Label>
+              <Select value={form.gender} onChange={e => set('gender', e.target.value)}>
+                <option value="male">Erkek</option>
+                <option value="female">Kadın</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Yaş</Label>
+              <Input type="number" min="1" max="100" value={form.age} onChange={e => set('age', e.target.value)} />
+            </div>
+            <div className="col-span-2">
+              <Label>Yenileme Tarihi</Label>
+              <Input type="date" value={form.renewal_date} onChange={e => set('renewal_date', e.target.value)} />
             </div>
           </div>
-        )}
-
-        {mode === 'edit' && (
-          <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={lbl}>Ad Soyad *</label>
-                <input style={inp} required value={form.name} onChange={e => set('name', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>E-posta</label>
-                <input style={inp} type="email" value={form.email} onChange={e => set('email', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Telefon</label>
-                <input style={inp} value={form.phone} onChange={e => set('phone', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Paket</label>
-                <select style={{ ...inp, cursor: 'pointer' }} value={form.plan} onChange={e => set('plan', e.target.value)}>
-                  <option value="basic">Basic</option>
-                  <option value="standard">Standard</option>
-                  <option value="premium">Premium</option>
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Durum</label>
-                <select style={{ ...inp, cursor: 'pointer' }} value={form.status} onChange={e => set('status', e.target.value)}>
-                  <option value="active">Aktif</option>
-                  <option value="inactive">Pasif</option>
-                  <option value="frozen">Dondurulmuş</option>
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Cinsiyet</label>
-                <select style={{ ...inp, cursor: 'pointer' }} value={form.gender} onChange={e => set('gender', e.target.value)}>
-                  <option value="male">Erkek</option>
-                  <option value="female">Kadın</option>
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Yaş</label>
-                <input style={inp} type="number" min="1" max="100" value={form.age} onChange={e => set('age', e.target.value)} />
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={lbl}>Yenileme Tarihi</label>
-                <input style={inp} type="date" value={form.renewal_date} onChange={e => set('renewal_date', e.target.value)} />
-              </div>
-            </div>
-            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-              <button type="button" onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-              <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Kaydediliyor...' : 'Kaydet'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {mode === 'delete' && (
-          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ textAlign: 'center', padding: '8px 0' }}>
-              <div style={{ width: 56, height: 56, borderRadius: 999, background: '#ef444420', border: '1px solid #ef444440', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                <Trash2 size={24} color="#ef4444" />
-              </div>
-              <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, marginBottom: 8 }}>{m.name} silinsin mi?</div>
-              <div style={{ color: TEXT3, fontSize: 13 }}>Bu işlem geri alınamaz. Üyeye ait tüm veriler kalıcı olarak silinir.</div>
-            </div>
-            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-              <button onClick={handleDelete} disabled={saving} style={{ flex: 1, background: '#ef4444', color: '#fff', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Siliniyor...' : 'Evet, Sil'}
-              </button>
-            </div>
+          {error && <ErrorBanner>{error}</ErrorBanner>}
+          <div className="mt-1 flex gap-2.5">
+            <Button type="button" variant="secondary" onClick={() => setMode('view')} className="flex-1">İptal</Button>
+            <Button type="submit" disabled={saving} className="flex-[2]">
+              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+            </Button>
           </div>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+
+      {mode === 'delete' && (
+        <DeleteConfirmPanel
+          title={`${m.name} silinsin mi?`}
+          description="Bu işlem geri alınamaz. Üyeye ait tüm veriler kalıcı olarak silinir."
+          onCancel={() => setMode('view')}
+          onConfirm={handleDelete}
+          saving={saving}
+          error={error}
+        />
+      )}
+    </Modal>
   );
 }
 
@@ -526,60 +521,54 @@ function AddMemberModal({ gymId, onClose, onAdded }: { gymId: string; onClose: (
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 460 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>Üye Ekle</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+    <Modal isOpen onClose={onClose} title="Üye Ekle" className="max-w-[460px]">
+      <form onSubmit={handleSave} className="mt-2 flex flex-col gap-3.5">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Label>Ad Soyad *</Label>
+            <Input required value={form.name} onChange={e => set('name', e.target.value)} placeholder="Ayşe Kaya" />
+          </div>
+          <div>
+            <Label>E-posta</Label>
+            <Input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="ornek@mail.com" />
+          </div>
+          <div>
+            <Label>Telefon</Label>
+            <Input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="0532 000 0000" />
+          </div>
+          <div>
+            <Label>Paket</Label>
+            <Select value={form.plan} onChange={e => set('plan', e.target.value)}>
+              <option value="basic">Basic</option>
+              <option value="standard">Standard</option>
+              <option value="premium">Premium</option>
+            </Select>
+          </div>
+          <div>
+            <Label>Cinsiyet</Label>
+            <Select value={form.gender} onChange={e => set('gender', e.target.value)}>
+              <option value="male">Erkek</option>
+              <option value="female">Kadın</option>
+            </Select>
+          </div>
+          <div>
+            <Label>Yaş</Label>
+            <Input type="number" value={form.age} onChange={e => set('age', e.target.value)} placeholder="25" min="1" max="100" />
+          </div>
+          <div>
+            <Label>Yenileme Tarihi</Label>
+            <Input type="date" value={form.renewal_date} onChange={e => set('renewal_date', e.target.value)} />
+          </div>
         </div>
-        <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <label style={lbl}>Ad Soyad *</label>
-              <input style={inp} required value={form.name} onChange={e => set('name', e.target.value)} placeholder="Ayşe Kaya" />
-            </div>
-            <div>
-              <label style={lbl}>E-posta</label>
-              <input style={inp} type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="ornek@mail.com" />
-            </div>
-            <div>
-              <label style={lbl}>Telefon</label>
-              <input style={inp} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="0532 000 0000" />
-            </div>
-            <div>
-              <label style={lbl}>Paket</label>
-              <select style={{ ...inp, cursor: 'pointer' }} value={form.plan} onChange={e => set('plan', e.target.value)}>
-                <option value="basic">Basic</option>
-                <option value="standard">Standard</option>
-                <option value="premium">Premium</option>
-              </select>
-            </div>
-            <div>
-              <label style={lbl}>Cinsiyet</label>
-              <select style={{ ...inp, cursor: 'pointer' }} value={form.gender} onChange={e => set('gender', e.target.value)}>
-                <option value="male">Erkek</option>
-                <option value="female">Kadın</option>
-              </select>
-            </div>
-            <div>
-              <label style={lbl}>Yaş</label>
-              <input style={inp} type="number" value={form.age} onChange={e => set('age', e.target.value)} placeholder="25" min="1" max="100" />
-            </div>
-            <div>
-              <label style={lbl}>Yenileme Tarihi</label>
-              <input style={inp} type="date" value={form.renewal_date} onChange={e => set('renewal_date', e.target.value)} />
-            </div>
-          </div>
-          {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
-          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-            <button type="button" onClick={onClose} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-            <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, boxShadow: `0 0 16px ${ACCENT}30` }}>
-              {saving ? 'Kaydediliyor...' : 'Üye Ekle'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <ErrorBanner>{error}</ErrorBanner>}
+        <div className="mt-1 flex gap-2.5">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">İptal</Button>
+          <Button type="submit" disabled={saving} className="flex-[2] shadow-glow-sm">
+            {saving ? 'Kaydediliyor...' : 'Üye Ekle'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -621,48 +610,43 @@ export default function Members() {
     return ms && (fStatus === 'all' || m.status === fStatus) && (fPlan === 'all' || m.plan === fPlan);
   });
 
-  const inputStyle: React.CSSProperties = { background: CARD, border: `1px solid ${BORDER}`, color: '#fff', borderRadius: 12, padding: '10px 16px 10px 40px', fontSize: 14, outline: 'none', width: '100%' };
-  const selectStyle: React.CSSProperties = { background: CARD, border: `1px solid ${BORDER}`, color: TEXT2, borderRadius: 12, padding: '10px 16px', fontSize: 13, outline: 'none', cursor: 'pointer' };
+  const summary = [
+    { label: 'Aktif', count: members.filter(m => m.status === 'active').length, cls: 'text-mint-500' },
+    { label: 'Pasif', count: members.filter(m => m.status === 'inactive').length, cls: 'text-error' },
+    { label: 'Dondurulmuş', count: members.filter(m => m.status === 'frozen').length, cls: 'text-warning' },
+    { label: 'Premium', count: members.filter(m => m.plan === 'premium').length, cls: 'text-mint-500' },
+    { label: 'Standard', count: members.filter(m => m.plan === 'standard').length, cls: 'text-mint-700' },
+    { label: 'Basic', count: members.filter(m => m.plan === 'basic').length, cls: 'text-mint-800' },
+  ];
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300, color: TEXT3, fontSize: 14 }}>
-      Yükleniyor...
-    </div>
-  );
+  if (loading) return <LoadingState label="Üyeler yükleniyor..." />;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 700, margin: 0 }}>Üye Yönetimi</h2>
-          <p style={{ color: TEXT2, fontSize: 14, marginTop: 4 }}>{members.length} toplam · {members.filter(m => m.status === 'active').length} aktif</p>
+          <h2 className="text-2xl font-bold text-white">Üye Yönetimi</h2>
+          <p className="mt-1 text-sm text-ink-muted">{members.length} toplam · {members.filter(m => m.status === 'active').length} aktif</p>
         </div>
-        <div style={{ position: 'relative' }}>
-          <button
-            onClick={() => setAddDropdownOpen(v => !v)}
-            style={{ background: ACCENT, color: '#000', border: 'none', padding: '10px 18px', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: `0 0 24px ${ACCENT}40` }}
-          >
+        <div className="relative">
+          <Button onClick={() => setAddDropdownOpen(v => !v)} className="shadow-glow-md">
             <UserPlus size={16} /> Üye Ekle <ChevronDown size={14} />
-          </button>
+          </Button>
           {addDropdownOpen && (
             <>
-              <div onClick={() => setAddDropdownOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 9 }} />
-              <div style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, background: '#0c0c18', border: `1px solid ${BORDER}`, borderRadius: 12, overflow: 'hidden', zIndex: 10, minWidth: 170, boxShadow: '0 8px 24px rgba(0,0,0,.5)' }}>
+              <div onClick={() => setAddDropdownOpen(false)} className="fixed inset-0 z-[9]" />
+              <div className="absolute right-0 top-[calc(100%+6px)] z-10 min-w-[170px] overflow-hidden rounded-md border border-line bg-surface-card shadow-elevate">
                 <button
                   onClick={() => { setAddOpen(true); setAddDropdownOpen(false); }}
-                  style={{ width: '100%', background: 'none', border: 'none', color: '#fff', fontSize: 14, padding: '12px 16px', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 10 }}
-                  onMouseEnter={e => (e.currentTarget.style.background = ITEM)}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
+                  className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm text-white hover:bg-surface-item"
                 >
-                  <UserPlus size={14} color={ACCENT} /> Manuel Ekle
+                  <UserPlus size={14} className="text-mint-500" /> Manuel Ekle
                 </button>
                 <button
                   onClick={() => { setImportOpen(true); setAddDropdownOpen(false); }}
-                  style={{ width: '100%', background: 'none', border: 'none', color: '#fff', fontSize: 14, padding: '12px 16px', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 10, borderTop: `1px solid ${BORDER}` }}
-                  onMouseEnter={e => (e.currentTarget.style.background = ITEM)}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
+                  className="flex w-full items-center gap-2.5 border-t border-line px-4 py-3 text-left text-sm text-white hover:bg-surface-item"
                 >
-                  <Upload size={14} color={ACCENT} /> İçe Aktar
+                  <Upload size={14} className="text-mint-500" /> İçe Aktar
                 </button>
               </div>
             </>
@@ -670,50 +654,40 @@ export default function Members() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 200, position: 'relative' }}>
-          <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: TEXT3 }} />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Üye ara..." style={inputStyle} />
+      <div className="flex flex-wrap gap-3">
+        <div className="relative min-w-[200px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Üye ara..." className="pl-11" />
         </div>
-        <select value={fStatus} onChange={e => setFStatus(e.target.value)} style={selectStyle}>
+        <Select value={fStatus} onChange={e => setFStatus(e.target.value)} className="w-auto">
           <option value="all">Tüm Durum</option>
           <option value="active">Aktif</option>
           <option value="inactive">Pasif</option>
           <option value="frozen">Dondurulmuş</option>
-        </select>
-        <select value={fPlan} onChange={e => setFPlan(e.target.value)} style={selectStyle}>
+        </Select>
+        <Select value={fPlan} onChange={e => setFPlan(e.target.value)} className="w-auto">
           <option value="all">Tüm Paketler</option>
           <option value="basic">Basic</option>
           <option value="standard">Standard</option>
           <option value="premium">Premium</option>
-        </select>
+        </Select>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, overflowX: 'auto' }}>
-        {[
-          { label: 'Aktif', count: members.filter(m => m.status === 'active').length, color: ACCENT },
-          { label: 'Pasif', count: members.filter(m => m.status === 'inactive').length, color: '#ef4444' },
-          { label: 'Dondurulmuş', count: members.filter(m => m.status === 'frozen').length, color: '#f59e0b' },
-          { label: 'Premium', count: members.filter(m => m.plan === 'premium').length, color: ACCENT },
-          { label: 'Standard', count: members.filter(m => m.plan === 'standard').length, color: '#1ac490' },
-          { label: 'Basic', count: members.filter(m => m.plan === 'basic').length, color: '#0d9e78' },
-        ].map(({ label, count, color }) => (
-          <div key={label} style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 16px', textAlign: 'center', minWidth: 90, flexShrink: 0 }}>
-            <div style={{ color, fontSize: 22, fontWeight: 700 }}>{count}</div>
-            <div style={{ color: TEXT3, fontSize: 12, marginTop: 2 }}>{label}</div>
+      <div className="flex gap-3 overflow-x-auto">
+        {summary.map(({ label, count, cls }) => (
+          <div key={label} className="min-w-[90px] shrink-0 rounded-md border border-line bg-surface-card px-4 py-3 text-center">
+            <div className={cn('text-[22px] font-bold', cls)}>{count}</div>
+            <div className="mt-0.5 text-xs text-ink-faint">{label}</div>
           </div>
         ))}
       </div>
 
       {filtered.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
           {filtered.map(m => <MemberCard key={m.id} m={m} onSelect={setSel} />)}
         </div>
       ) : (
-        <div style={{ textAlign: 'center', padding: '80px 0', color: TEXT3 }}>
-          <Search size={40} style={{ margin: '0 auto 12px', opacity: .3 }} />
-          <p style={{ fontSize: 16 }}>Üye bulunamadı</p>
-        </div>
+        <EmptyState icon={<Search size={40} className="opacity-30" />} title="Üye bulunamadı" />
       )}
 
       {sel && (

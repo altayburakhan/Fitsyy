@@ -1,5 +1,5 @@
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { BG } from './theme';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
@@ -8,15 +8,24 @@ import CalendarPage from './pages/CalendarPage';
 import Staff from './pages/Staff';
 import Finance from './pages/Finance';
 import Activities from './pages/Activities';
+import Settings from './pages/Settings';
 import Login from './pages/Login';
 import Onboarding from './pages/Onboarding';
+import { cn } from './lib/utils';
 
 function Layout({ children }: { children: React.ReactNode }) {
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 1024);
+
   return (
-    <div style={{ background: BG, minHeight: '100vh', display: 'flex' }}>
-      <Sidebar />
-      <main style={{ background: '#08080f', marginLeft: 256, padding: 24, flex: 1, minHeight: '100vh' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto' }}>{children}</div>
+    <div className="flex min-h-screen">
+      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} />
+      <main
+        className={cn(
+          'min-h-screen flex-1 p-4 transition-[margin-left] duration-300 ease-in-out sm:p-6',
+          collapsed ? 'ml-20' : 'ml-20 lg:ml-64'
+        )}
+      >
+        <div className="mx-auto max-w-[1280px]">{children}</div>
       </main>
     </div>
   );
@@ -55,6 +64,7 @@ function AppRoutes() {
       <Route path="/staff" element={<ProtectedRoute><RoleRoute roles={['owner', 'manager']}><Layout><Staff /></Layout></RoleRoute></ProtectedRoute>} />
       <Route path="/finance" element={<ProtectedRoute><RoleRoute roles={['owner', 'manager']}><Layout><Finance /></Layout></RoleRoute></ProtectedRoute>} />
       <Route path="/activities" element={<ProtectedRoute><Layout><Activities /></Layout></ProtectedRoute>} />
+      <Route path="/settings" element={<ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute>} />
     </Routes>
   );
 }

@@ -1,10 +1,21 @@
 import { useState, useEffect } from 'react';
-import { TrendingUp, TrendingDown, DollarSign, PlusCircle, ArrowUpRight, ArrowDownRight, X, Trash2 } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, PlusCircle, ArrowUpRight, ArrowDownRight, Trash2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Transaction } from '../types';
-import { ACCENT, CARD, BORDER, ITEM, TEXT2, TEXT3 } from '../theme';
+import { ACCENT, CARD, BORDER } from '../theme';
+import { Modal } from '../components/ui/Modal';
+import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Select } from '../components/ui/Select';
+import { Label } from '../components/ui/Label';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { LoadingState } from '../components/ui/LoadingState';
+import { EmptyState } from '../components/ui/EmptyState';
+import { ErrorBanner } from '../components/ui/ErrorBanner';
+import { cn } from '../lib/utils';
 
 const MONTH_LABELS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 
@@ -79,81 +90,70 @@ function AddTransactionModal({
     onClose();
   }
 
-  const inp: React.CSSProperties = {
-    background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
-    padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
-    width: '100%', boxSizing: 'border-box',
-  };
-  const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
-
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 460 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>İşlem Ekle</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
-        </div>
-        <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Gelir / Gider toggle */}
-          <div style={{ display: 'flex', gap: 8 }}>
-            {([['income', 'Gelir'], ['expense', 'Gider']] as const).map(([v, l]) => (
-              <button key={v} type="button" onClick={() => handleTypeChange(v)}
-                style={{
-                  flex: 1, padding: '10px 0', borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none',
-                  background: form.type === v ? (v === 'income' ? `${ACCENT}20` : '#ef444420') : ITEM,
-                  color: form.type === v ? (v === 'income' ? ACCENT : '#f87171') : TEXT2,
-                  outline: form.type === v ? `1px solid ${v === 'income' ? ACCENT : '#ef4444'}` : 'none',
-                }}>
-                {v === 'income' ? '↑' : '↓'} {l}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <label style={lbl}>Açıklama</label>
-              <input style={inp} value={form.description} onChange={e => set('description', e.target.value)} placeholder="Aylık üyelik geliri..." />
-            </div>
-            <div>
-              <label style={lbl}>Tutar (₺) *</label>
-              <input style={inp} type="number" required min="0.01" step="0.01" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="5000" />
-            </div>
-            <div>
-              <label style={lbl}>Tarih</label>
-              <input style={inp} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
-            </div>
-            <div>
-              <label style={lbl}>Kategori</label>
-              <select style={{ ...inp, cursor: 'pointer' }} value={form.category} onChange={e => set('category', e.target.value)}>
-                {cats.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div>
-              <label style={lbl}>Ödeme Yöntemi</label>
-              <select style={{ ...inp, cursor: 'pointer' }} value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
-                <option value="">Seç</option>
-                <option value="Nakit">Nakit</option>
-                <option value="Kredi Kartı">Kredi Kartı</option>
-                <option value="Havale/EFT">Havale/EFT</option>
-              </select>
-            </div>
-          </div>
-
-          {error && (
-            <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>
-              {error}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-            <button type="button" onClick={onClose} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-            <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, boxShadow: `0 0 16px ${ACCENT}30` }}>
-              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+    <Modal isOpen onClose={onClose} title="İşlem Ekle" className="max-w-[460px]">
+      <form onSubmit={handleSave} className="mt-2 flex flex-col gap-3.5">
+        {/* Gelir / Gider toggle */}
+        <div className="flex gap-2">
+          {([['income', 'Gelir'], ['expense', 'Gider']] as const).map(([v, l]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => handleTypeChange(v)}
+              className={cn(
+                'flex-1 rounded-md border py-2.5 text-sm font-semibold transition-colors',
+                form.type === v
+                  ? v === 'income'
+                    ? 'border-mint-500 bg-mint-500/20 text-mint-500'
+                    : 'border-error bg-error/20 text-error'
+                  : 'border-transparent bg-surface-item text-ink-muted'
+              )}
+            >
+              {v === 'income' ? '↑' : '↓'} {l}
             </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Label>Açıklama</Label>
+            <Input value={form.description} onChange={e => set('description', e.target.value)} placeholder="Aylık üyelik geliri..." />
           </div>
-        </form>
-      </div>
-    </div>
+          <div>
+            <Label>Tutar (₺) *</Label>
+            <Input type="number" required min="0.01" step="0.01" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="5000" />
+          </div>
+          <div>
+            <Label>Tarih</Label>
+            <Input type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+          </div>
+          <div>
+            <Label>Kategori</Label>
+            <Select value={form.category} onChange={e => set('category', e.target.value)}>
+              {cats.map(c => <option key={c} value={c}>{c}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label>Ödeme Yöntemi</Label>
+            <Select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
+              <option value="">Seç</option>
+              <option value="Nakit">Nakit</option>
+              <option value="Kredi Kartı">Kredi Kartı</option>
+              <option value="Havale/EFT">Havale/EFT</option>
+            </Select>
+          </div>
+        </div>
+
+        {error && <ErrorBanner>{error}</ErrorBanner>}
+
+        <div className="mt-1 flex gap-2.5">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">İptal</Button>
+          <Button type="submit" disabled={saving} className="flex-[2] shadow-glow-sm">
+            {saving ? 'Kaydediliyor...' : 'Kaydet'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -219,64 +219,64 @@ export default function Finance() {
 
   const monthLabel = today.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300, color: TEXT3, fontSize: 14 }}>
-      Yükleniyor...
-    </div>
-  );
+  if (loading) return <LoadingState label="Finans verileri yükleniyor..." />;
+
+  const summaryCards = [
+    { icon: <ArrowUpRight size={18} className="text-mint-500" />, tone: 'mint' as const, badge: 'Gelir', label: 'Toplam Gelir', value: `₺${totalIncome.toLocaleString('tr-TR')}`, valueClass: 'text-mint-500' },
+    { icon: <ArrowDownRight size={18} className="text-error" />, tone: 'error' as const, badge: 'Gider', label: 'Toplam Gider', value: `₺${totalExpense.toLocaleString('tr-TR')}`, valueClass: 'text-white' },
+    { icon: <DollarSign size={18} className={net >= 0 ? 'text-mint-500' : 'text-error'} />, tone: net >= 0 ? 'mint' as const : 'error' as const, badge: 'Net', label: 'Net Kazanç', value: `₺${net.toLocaleString('tr-TR')}`, valueClass: net >= 0 ? 'text-mint-500' : 'text-error' },
+  ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 700, margin: 0 }}>Finans & Raporlar</h2>
-          <p style={{ color: TEXT2, fontSize: 14, marginTop: 4 }}>{monthLabel} finansal özeti</p>
+          <h2 className="text-2xl font-bold text-white">Finans & Raporlar</h2>
+          <p className="mt-1 text-sm text-ink-muted">{monthLabel} finansal özeti</p>
         </div>
-        <button onClick={() => setAddOpen(true)} style={{ background: ACCENT, color: '#000', border: 'none', padding: '10px 18px', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: `0 0 24px ${ACCENT}40` }}>
+        <Button onClick={() => setAddOpen(true)} className="shadow-glow-md">
           <PlusCircle size={16} /> İşlem Ekle
-        </button>
+        </Button>
       </div>
 
       {/* Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-        {[
-          { icon: <ArrowUpRight size={18} style={{ color: ACCENT }} />, iconBg: `${ACCENT}15`, badge: 'Gelir', badgeColor: ACCENT, label: 'Toplam Gelir', value: `₺${totalIncome.toLocaleString('tr-TR')}`, vColor: ACCENT, border: `${ACCENT}30` },
-          { icon: <ArrowDownRight size={18} color="#f87171" />, iconBg: '#ef444415', badge: 'Gider', badgeColor: '#f87171', label: 'Toplam Gider', value: `₺${totalExpense.toLocaleString('tr-TR')}`, vColor: '#fff', border: BORDER },
-          { icon: <DollarSign size={18} style={{ color: net >= 0 ? ACCENT : '#f87171' }} />, iconBg: net >= 0 ? `${ACCENT}15` : '#ef444415', badge: 'Net', badgeColor: net >= 0 ? ACCENT : '#f87171', label: 'Net Kazanç', value: `₺${net.toLocaleString('tr-TR')}`, vColor: net >= 0 ? ACCENT : '#f87171', border: net >= 0 ? `${ACCENT}30` : '#ef444430' },
-        ].map((c, i) => (
-          <div key={i} style={{ background: CARD, border: `1px solid ${c.border}`, borderRadius: 16, padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-              <div style={{ width: 40, height: 40, borderRadius: 12, background: c.iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{c.icon}</div>
-              <span style={{ background: `${c.badgeColor}15`, color: c.badgeColor, fontSize: 12, padding: '4px 8px', borderRadius: 999 }}>{c.badge}</span>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {summaryCards.map((c, i) => (
+          <Card key={i}>
+            <div className="mb-3 flex justify-between">
+              <div className={cn('flex size-10 items-center justify-center rounded-md', c.tone === 'mint' ? 'bg-mint-500/15' : 'bg-error/15')}>
+                {c.icon}
+              </div>
+              <Badge tone={c.tone}>{c.badge}</Badge>
             </div>
-            <div style={{ color: TEXT2, fontSize: 13 }}>{c.label}</div>
-            <div style={{ color: c.vColor, fontSize: 26, fontWeight: 700, marginTop: 4 }}>{c.value}</div>
-          </div>
+            <div className="text-sm text-ink-muted">{c.label}</div>
+            <div className={cn('mt-1 text-[26px] font-bold', c.valueClass)}>{c.value}</div>
+          </Card>
         ))}
       </div>
 
       {/* Charts */}
-      <div style={{ display: 'grid', gridTemplateColumns: expDist.length > 0 ? '2fr 1fr' : '1fr', gap: 16 }}>
-        <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-          <div style={{ color: '#fff', fontWeight: 600, fontSize: 15, marginBottom: 4 }}>Aylık Karşılaştırma</div>
-          <div style={{ color: TEXT3, fontSize: 13, marginBottom: 20 }}>Gelir & Gider Analizi (Son 7 Ay)</div>
+      <div className={cn('grid gap-4', expDist.length > 0 ? 'grid-cols-1 lg:grid-cols-[2fr_1fr]' : 'grid-cols-1')}>
+        <Card>
+          <div className="mb-1 text-[15px] font-semibold text-white">Aylık Karşılaştırma</div>
+          <div className="mb-5 text-sm text-ink-faint">Gelir & Gider Analizi (Son 7 Ay)</div>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={revenueChart} margin={{ top: 5, right: 5, left: -20, bottom: 0 }} barGap={4}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#16162a" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: TEXT3, fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: TEXT3, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `₺${(v / 1000).toFixed(0)}K`} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#161628" vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: '#44445a', fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#44445a', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `₺${(v / 1000).toFixed(0)}K`} />
               <Tooltip contentStyle={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, color: '#f1f5f9' }} formatter={v => `₺${Number(v).toLocaleString('tr-TR')}`} />
-              <Legend wrapperStyle={{ paddingTop: 16 }} formatter={v => <span style={{ color: TEXT2, fontSize: 12 }}>{v === 'gelir' ? 'Gelir' : 'Gider'}</span>} />
+              <Legend wrapperStyle={{ paddingTop: 16 }} formatter={v => <span style={{ color: '#8888aa', fontSize: 12 }}>{v === 'gelir' ? 'Gelir' : 'Gider'}</span>} />
               <Bar dataKey="gelir" fill={ACCENT} radius={[6, 6, 0, 0]} name="gelir" />
               <Bar dataKey="gider" fill="#1a4a3a" radius={[6, 6, 0, 0]} name="gider" />
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </Card>
 
         {expDist.length > 0 && (
-          <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-            <div style={{ color: '#fff', fontWeight: 600, fontSize: 15, marginBottom: 4 }}>Gider Dağılımı</div>
-            <div style={{ color: TEXT3, fontSize: 13, marginBottom: 16 }}>Kategori bazlı</div>
+          <Card>
+            <div className="mb-1 text-[15px] font-semibold text-white">Gider Dağılımı</div>
+            <div className="mb-4 text-sm text-ink-faint">Kategori bazlı</div>
             <ResponsiveContainer width="100%" height={160}>
               <PieChart>
                 <Pie data={expDist} cx="50%" cy="50%" innerRadius={40} outerRadius={65} paddingAngle={2} dataKey="amount">
@@ -285,29 +285,35 @@ export default function Finance() {
                 <Tooltip contentStyle={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, color: '#f1f5f9' }} formatter={v => `₺${Number(v).toLocaleString('tr-TR')}`} />
               </PieChart>
             </ResponsiveContainer>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            <div className="mt-2 flex flex-col gap-2">
               {expDist.map(item => (
-                <div key={item.category} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: TEXT2, fontSize: 12 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 999, background: item.color, display: 'inline-block' }} />
+                <div key={item.category} className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-xs text-ink-muted">
+                    <span className="inline-block size-2.5 rounded-pill" style={{ background: item.color }} />
                     {item.category}
                   </span>
-                  <span style={{ color: '#fff', fontSize: 12, fontWeight: 500 }}>₺{item.amount.toLocaleString('tr-TR')}</span>
+                  <span className="text-xs font-medium text-white">₺{item.amount.toLocaleString('tr-TR')}</span>
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
         )}
       </div>
 
       {/* Transactions */}
-      <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ color: '#fff', fontWeight: 600, fontSize: 15 }}>İşlem Geçmişi</div>
-          <div style={{ background: ITEM, borderRadius: 10, padding: 4, display: 'flex', gap: 2 }}>
+      <Card>
+        <div className="mb-4 flex items-center justify-between">
+          <div className="text-[15px] font-semibold text-white">İşlem Geçmişi</div>
+          <div className="flex gap-0.5 rounded-md bg-surface-item p-1">
             {([['all', 'Tümü'], ['income', 'Gelir'], ['expense', 'Gider']] as const).map(([v, l]) => (
-              <button key={v} onClick={() => setTab(v)}
-                style={{ background: tab === v ? BORDER : 'transparent', color: tab === v ? '#fff' : TEXT3, border: 'none', padding: '6px 12px', borderRadius: 8, fontSize: 12, cursor: 'pointer', fontWeight: tab === v ? 600 : 400 }}>
+              <button
+                key={v}
+                onClick={() => setTab(v)}
+                className={cn(
+                  'rounded-sm px-3 py-1.5 text-xs transition-colors',
+                  tab === v ? 'bg-line font-semibold text-white' : 'font-normal text-ink-faint'
+                )}
+              >
                 {l}
               </button>
             ))}
@@ -315,29 +321,38 @@ export default function Finance() {
         </div>
 
         {filtered.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+          <div className="flex max-h-[380px] flex-col gap-2 overflow-y-auto">
             {filtered.map(t => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 14, background: confirmDeleteId === t.id ? '#1a0a0a' : ITEM, borderRadius: 12, padding: '12px 14px', border: `1px solid ${confirmDeleteId === t.id ? '#ef444430' : 'transparent'}`, transition: 'all .2s' }}>
-                <div style={{ width: 40, height: 40, borderRadius: 12, background: t.type === 'income' ? `${ACCENT}15` : '#1a1a2a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
+              <div
+                key={t.id}
+                className={cn(
+                  'flex items-center gap-3.5 rounded-md border p-3 transition-colors',
+                  confirmDeleteId === t.id ? 'border-error/30 bg-[#1a0a0a]' : 'border-transparent bg-surface-item'
+                )}
+              >
+                <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-md text-lg', t.type === 'income' ? 'bg-mint-500/15' : 'bg-[#1a1a2a]')}>
                   {catIcons[t.category] ?? '💰'}
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-white">
                     {t.description || t.category}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
-                    <span style={{ color: TEXT3, fontSize: 12 }}>{new Date(t.date).toLocaleDateString('tr-TR')}</span>
-                    <span style={{ color: BORDER }}>·</span>
-                    <span style={{ color: TEXT3, fontSize: 12 }}>{t.category}</span>
+                  <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-faint">
+                    <span>{new Date(t.date).toLocaleDateString('tr-TR')}</span>
+                    <span>·</span>
+                    <span>{t.category}</span>
                     {t.paymentMethod && (
-                      <><span style={{ color: BORDER }}>·</span><span style={{ color: TEXT3, fontSize: 12 }}>{t.paymentMethod}</span></>
+                      <>
+                        <span>·</span>
+                        <span>{t.paymentMethod}</span>
+                      </>
                     )}
                   </div>
                 </div>
                 {confirmDeleteId === t.id ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    <span style={{ color: '#f87171', fontSize: 12 }}>Silinsin mi?</span>
-                    <button onClick={() => setConfirmDeleteId(null)} style={{ background: ITEM, border: `1px solid ${BORDER}`, color: TEXT2, borderRadius: 8, padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>İptal</button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs text-error">Silinsin mi?</span>
+                    <Button variant="secondary" size="sm" onClick={() => setConfirmDeleteId(null)} className="h-7 px-2.5 text-xs">İptal</Button>
                     <button
                       disabled={deleting}
                       onClick={async () => {
@@ -347,23 +362,22 @@ export default function Finance() {
                         setConfirmDeleteId(null);
                         setDeleting(false);
                       }}
-                      style={{ background: '#ef4444', border: 'none', color: '#fff', borderRadius: 8, padding: '4px 10px', fontSize: 12, fontWeight: 700, cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.6 : 1 }}>
+                      className="rounded-sm bg-error px-2.5 py-1 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    >
                       Sil
                     </button>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    <span style={{ color: t.type === 'income' ? ACCENT : '#f87171', fontSize: 14, fontWeight: 700 }}>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={cn('text-sm font-bold', t.type === 'income' ? 'text-mint-500' : 'text-error')}>
                       {t.type === 'income' ? '+' : '-'}₺{t.amount.toLocaleString('tr-TR')}
                     </span>
                     {t.type === 'income'
-                      ? <TrendingUp size={14} style={{ color: ACCENT }} />
-                      : <TrendingDown size={14} color="#f87171" />}
+                      ? <TrendingUp size={14} className="text-mint-500" />
+                      : <TrendingDown size={14} className="text-error" />}
                     <button
                       onClick={() => setConfirmDeleteId(t.id)}
-                      style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center' }}
-                      onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
-                      onMouseLeave={e => (e.currentTarget.style.color = TEXT3)}
+                      className="flex items-center rounded-sm p-1 text-ink-faint hover:text-error"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -373,11 +387,9 @@ export default function Finance() {
             ))}
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '48px 0', color: TEXT3, fontSize: 13 }}>
-            Henüz işlem yok
-          </div>
+          <EmptyState title="Henüz işlem yok" />
         )}
-      </div>
+      </Card>
 
       {addOpen && profile?.gym_id && (
         <AddTransactionModal

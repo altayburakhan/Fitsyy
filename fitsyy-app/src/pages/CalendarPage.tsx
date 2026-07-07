@@ -1,9 +1,20 @@
 import { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Users, Clock, MapPin, X, Pencil, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Users, Clock, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { ClassEvent } from '../types';
-import { ACCENT, CARD, BORDER, ITEM, TEXT2, TEXT3 } from '../theme';
+import { ACCENT } from '../theme';
+import { Modal } from '../components/ui/Modal';
+import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Select } from '../components/ui/Select';
+import { Label } from '../components/ui/Label';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { LoadingState } from '../components/ui/LoadingState';
+import { ErrorBanner } from '../components/ui/ErrorBanner';
+import { DeleteConfirmPanel } from '../components/ui/DeleteConfirmPanel';
+import { cn } from '../lib/utils';
 
 const typeLabels: Record<ClassEvent['type'], string> = {
   yoga: 'Yoga', pilates: 'Pilates', cardio: 'Kardiyo',
@@ -14,13 +25,6 @@ const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 const getDaysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
 const getFirstDay = (y: number, m: number) => { const d = new Date(y, m, 1).getDay(); return d === 0 ? 6 : d - 1; };
 const todayStr = () => new Date().toISOString().split('T')[0];
-
-const inp: React.CSSProperties = {
-  background: '#080810', border: `1px solid ${BORDER}`, borderRadius: 12,
-  padding: '11px 14px', color: '#fff', fontSize: 13, outline: 'none',
-  width: '100%', boxSizing: 'border-box',
-};
-const lbl: React.CSSProperties = { color: TEXT2, fontSize: 12, display: 'block', marginBottom: 6 };
 
 function mapEvent(r: Record<string, unknown>): ClassEvent {
   return {
@@ -91,129 +95,117 @@ function EventModal({
   }
 
   const fillPct = Math.min(ev.capacity > 0 ? (ev.enrolled / ev.capacity) * 100 : 0, 100);
+  const isFull = ev.enrolled >= ev.capacity;
 
   const details: { icon: React.ReactNode; label: string; value: string }[] = [
-    { icon: <Clock size={12} />, label: 'Saat', value: `${ev.startTime} – ${ev.endTime}` },
-    { icon: <MapPin size={12} />, label: 'Salon', value: ev.room || '-' },
-    { icon: <Users size={12} />, label: 'Antrenör', value: ev.trainer || 'Belirtilmemiş' },
+    { icon: <Clock size={14} />, label: 'Saat', value: `${ev.startTime} – ${ev.endTime}` },
+    { icon: <MapPin size={14} />, label: 'Salon', value: ev.room || '-' },
+    { icon: <Users size={14} />, label: 'Antrenör', value: ev.trainer || 'Belirtilmemiş' },
     { icon: null, label: 'Tarih', value: new Date(ev.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) },
   ];
 
+  const title = mode === 'edit' ? 'Ders Düzenle' : mode === 'delete' ? 'Ders Sil' : 'Ders Detayı';
+
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 480 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>
-            {mode === 'edit' ? 'Ders Düzenle' : mode === 'delete' ? 'Ders Sil' : 'Ders Detayı'}
-          </span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+    <Modal isOpen onClose={onClose} title={title} className="max-w-[480px]">
+      {/* VIEW */}
+      {mode === 'view' && (
+        <div className="mt-2 flex flex-col gap-4">
+          <div className="flex items-center gap-2.5">
+            <Badge tone="mint">{typeLabels[ev.type]}</Badge>
+            <span className="text-[17px] font-bold text-white">{ev.title}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {details.map(({ icon, label, value }) => (
+              <div key={label} className="rounded-md bg-surface-item p-3">
+                <div className="mb-1 flex items-center gap-1 text-xs text-ink-faint">{icon}{label}</div>
+                <div className="text-sm font-medium text-white">{value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-md bg-surface-item p-4">
+            <div className="mb-2 flex justify-between">
+              <span className="text-xs text-ink-faint">Doluluk</span>
+              <span className={cn('text-xs font-medium', isFull ? 'text-error' : 'text-ink-muted')}>{ev.enrolled}/{ev.capacity}</span>
+            </div>
+            <div className="h-1.5 rounded-pill bg-line">
+              <div
+                className={cn('h-1.5 rounded-pill shadow-glow-sm', isFull ? 'bg-error' : 'bg-mint-500')}
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex gap-2.5">
+            <Button onClick={() => setMode('edit')} className="flex-1 shadow-glow-sm">
+              <Pencil size={14} /> Düzenle
+            </Button>
+            <Button variant="danger" onClick={() => setMode('delete')} className="flex-1">
+              <Trash2 size={14} /> Sil
+            </Button>
+          </div>
         </div>
+      )}
 
-        {/* VIEW */}
-        {mode === 'view' && (
-          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ background: `${ACCENT}15`, color: ACCENT, fontSize: 12, padding: '4px 10px', borderRadius: 999 }}>{typeLabels[ev.type]}</span>
-              <span style={{ color: '#fff', fontWeight: 700, fontSize: 17 }}>{ev.title}</span>
+      {/* EDIT */}
+      {mode === 'edit' && (
+        <form onSubmit={handleSave} className="mt-2 flex flex-col gap-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <Label>Ders Adı *</Label>
+              <Input required value={form.title} onChange={e => set('title', e.target.value)} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              {details.map(({ icon, label, value }) => (
-                <div key={label} style={{ background: ITEM, borderRadius: 12, padding: 12 }}>
-                  <div style={{ color: TEXT3, fontSize: 11, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>{icon}{label}</div>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{value}</div>
-                </div>
-              ))}
+            <div>
+              <Label>Tür</Label>
+              <Select value={form.type} onChange={e => set('type', e.target.value)}>
+                {Object.entries(typeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
             </div>
-            <div style={{ background: ITEM, borderRadius: 12, padding: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ color: TEXT3, fontSize: 12 }}>Doluluk</span>
-                <span style={{ color: ev.enrolled >= ev.capacity ? '#f87171' : TEXT2, fontSize: 12, fontWeight: 500 }}>{ev.enrolled}/{ev.capacity}</span>
-              </div>
-              <div style={{ background: BORDER, borderRadius: 999, height: 6 }}>
-                <div style={{ width: `${fillPct}%`, height: 6, borderRadius: 999, background: ev.enrolled >= ev.capacity ? '#f87171' : ACCENT, boxShadow: `0 0 6px ${ACCENT}50` }} />
-              </div>
+            <div>
+              <Label>Antrenör</Label>
+              <Input value={form.trainer} onChange={e => set('trainer', e.target.value)} />
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setMode('edit')} style={{ flex: 1, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, boxShadow: `0 0 16px ${ACCENT}30` }}>
-                <Pencil size={14} /> Düzenle
-              </button>
-              <button onClick={() => setMode('delete')} style={{ flex: 1, background: '#ef444415', color: '#ef4444', border: '1px solid #ef444430', borderRadius: 12, padding: '11px 0', fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                <Trash2 size={14} /> Sil
-              </button>
+            <div className="col-span-2">
+              <Label>Tarih</Label>
+              <Input type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+            </div>
+            <div>
+              <Label>Başlangıç</Label>
+              <Input type="time" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
+            </div>
+            <div>
+              <Label>Bitiş</Label>
+              <Input type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
+            </div>
+            <div>
+              <Label>Kapasite</Label>
+              <Input type="number" min="1" value={form.capacity} onChange={e => set('capacity', e.target.value)} />
+            </div>
+            <div>
+              <Label>Salon / Oda</Label>
+              <Input value={form.room} onChange={e => set('room', e.target.value)} />
             </div>
           </div>
-        )}
-
-        {/* EDIT */}
-        {mode === 'edit' && (
-          <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={lbl}>Ders Adı *</label>
-                <input style={inp} required value={form.title} onChange={e => set('title', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Tür</label>
-                <select style={{ ...inp, cursor: 'pointer' }} value={form.type} onChange={e => set('type', e.target.value)}>
-                  {Object.entries(typeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </div>
-              <div>
-                <label style={lbl}>Antrenör</label>
-                <input style={inp} value={form.trainer} onChange={e => set('trainer', e.target.value)} />
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={lbl}>Tarih</label>
-                <input style={inp} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Başlangıç</label>
-                <input style={inp} type="time" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Bitiş</label>
-                <input style={inp} type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Kapasite</label>
-                <input style={inp} type="number" min="1" value={form.capacity} onChange={e => set('capacity', e.target.value)} />
-              </div>
-              <div>
-                <label style={lbl}>Salon / Oda</label>
-                <input style={inp} value={form.room} onChange={e => set('room', e.target.value)} />
-              </div>
-            </div>
-            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-              <button type="button" onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-              <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Kaydediliyor...' : 'Kaydet'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* DELETE */}
-        {mode === 'delete' && (
-          <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ textAlign: 'center', padding: '8px 0' }}>
-              <div style={{ width: 56, height: 56, borderRadius: 999, background: '#ef444420', border: '1px solid #ef444440', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                <Trash2 size={24} color="#ef4444" />
-              </div>
-              <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, marginBottom: 8 }}>"{ev.title}" silinsin mi?</div>
-              <div style={{ color: TEXT3, fontSize: 13 }}>Bu işlem geri alınamaz.</div>
-            </div>
-            {error && <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>{error}</div>}
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setMode('view')} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-              <button onClick={handleDelete} disabled={saving} style={{ flex: 1, background: '#ef4444', color: '#fff', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-                {saving ? 'Siliniyor...' : 'Evet, Sil'}
-              </button>
-            </div>
+          {error && <ErrorBanner>{error}</ErrorBanner>}
+          <div className="mt-1 flex gap-2.5">
+            <Button type="button" variant="secondary" onClick={() => setMode('view')} className="flex-1">İptal</Button>
+            <Button type="submit" disabled={saving} className="flex-[2]">
+              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+            </Button>
           </div>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+
+      {/* DELETE */}
+      {mode === 'delete' && (
+        <DeleteConfirmPanel
+          title={`"${ev.title}" silinsin mi?`}
+          onCancel={() => setMode('view')}
+          onConfirm={handleDelete}
+          saving={saving}
+          error={error}
+        />
+      )}
+    </Modal>
   );
 }
 
@@ -264,65 +256,55 @@ function AddClassModal({
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', backdropFilter: 'blur(6px)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: '#0c0c18', border: `1px solid ${ACCENT}40`, borderRadius: 20, width: '100%', maxWidth: 480 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: `1px solid ${BORDER}` }}>
-          <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>Ders Ekle</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: TEXT3, cursor: 'pointer' }}><X size={20} /></button>
+    <Modal isOpen onClose={onClose} title="Ders Ekle" className="max-w-[480px]">
+      <form onSubmit={handleSave} className="mt-2 flex flex-col gap-3.5">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Label>Ders Adı *</Label>
+            <Input required value={form.title} onChange={e => set('title', e.target.value)} placeholder="Sabah Yogası" />
+          </div>
+          <div>
+            <Label>Tür</Label>
+            <Select value={form.type} onChange={e => set('type', e.target.value)}>
+              {Object.entries(typeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label>Antrenör</Label>
+            <Input value={form.trainer} onChange={e => set('trainer', e.target.value)} placeholder="Ahmet Yılmaz" />
+          </div>
+          <div className="col-span-2">
+            <Label>Tarih</Label>
+            <Input type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+          </div>
+          <div>
+            <Label>Başlangıç</Label>
+            <Input type="time" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
+          </div>
+          <div>
+            <Label>Bitiş</Label>
+            <Input type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
+          </div>
+          <div>
+            <Label>Kapasite</Label>
+            <Input type="number" min="1" value={form.capacity} onChange={e => set('capacity', e.target.value)} placeholder="20" />
+          </div>
+          <div>
+            <Label>Salon / Oda</Label>
+            <Input value={form.room} onChange={e => set('room', e.target.value)} placeholder="Studio A" />
+          </div>
         </div>
-        <form onSubmit={handleSave} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <label style={lbl}>Ders Adı *</label>
-              <input style={inp} required value={form.title} onChange={e => set('title', e.target.value)} placeholder="Sabah Yogası" />
-            </div>
-            <div>
-              <label style={lbl}>Tür</label>
-              <select style={{ ...inp, cursor: 'pointer' }} value={form.type} onChange={e => set('type', e.target.value)}>
-                {Object.entries(typeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </div>
-            <div>
-              <label style={lbl}>Antrenör</label>
-              <input style={inp} value={form.trainer} onChange={e => set('trainer', e.target.value)} placeholder="Ahmet Yılmaz" />
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <label style={lbl}>Tarih</label>
-              <input style={inp} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
-            </div>
-            <div>
-              <label style={lbl}>Başlangıç</label>
-              <input style={inp} type="time" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
-            </div>
-            <div>
-              <label style={lbl}>Bitiş</label>
-              <input style={inp} type="time" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
-            </div>
-            <div>
-              <label style={lbl}>Kapasite</label>
-              <input style={inp} type="number" min="1" value={form.capacity} onChange={e => set('capacity', e.target.value)} placeholder="20" />
-            </div>
-            <div>
-              <label style={lbl}>Salon / Oda</label>
-              <input style={inp} value={form.room} onChange={e => set('room', e.target.value)} placeholder="Studio A" />
-            </div>
-          </div>
 
-          {error && (
-            <div style={{ background: '#ff444420', border: '1px solid #ff444440', borderRadius: 10, padding: '10px 14px', color: '#ff8888', fontSize: 13 }}>
-              {error}
-            </div>
-          )}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-            <button type="button" onClick={onClose} style={{ flex: 1, background: ITEM, color: TEXT2, border: `1px solid ${BORDER}`, borderRadius: 12, padding: '12px 0', fontSize: 14, cursor: 'pointer' }}>İptal</button>
-            <button type="submit" disabled={saving} style={{ flex: 2, background: ACCENT, color: '#000', border: 'none', borderRadius: 12, padding: '12px 0', fontWeight: 700, fontSize: 14, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, boxShadow: `0 0 16px ${ACCENT}30` }}>
-              {saving ? 'Kaydediliyor...' : 'Ders Ekle'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="mt-1 flex gap-2.5">
+          <Button type="button" variant="secondary" onClick={onClose} className="flex-1">İptal</Button>
+          <Button type="submit" disabled={saving} className="flex-[2] shadow-glow-sm">
+            {saving ? 'Kaydediliyor...' : 'Ders Ekle'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -364,43 +346,39 @@ export default function CalendarPage() {
   const today = todayStr();
   const upcoming = events.filter(e => e.date >= today).sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)).slice(0, 8);
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300, color: TEXT3, fontSize: 14 }}>
-      Yükleniyor...
-    </div>
-  );
+  if (loading) return <LoadingState label="Takvim yükleniyor..." />;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 700, margin: 0 }}>Ders Takvimi</h2>
-          <p style={{ color: TEXT2, fontSize: 14, marginTop: 4 }}>{events.length} ders planlandı</p>
+          <h2 className="text-2xl font-bold text-white">Ders Takvimi</h2>
+          <p className="mt-1 text-sm text-ink-muted">{events.length} ders planlandı</p>
         </div>
-        <button onClick={() => setAddOpen(true)} style={{ background: ACCENT, color: '#000', border: 'none', padding: '10px 18px', borderRadius: 12, fontWeight: 700, fontSize: 14, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: `0 0 24px ${ACCENT}40` }}>
+        <Button onClick={() => setAddOpen(true)} className="shadow-glow-md">
           <Plus size={16} /> Ders Ekle
-        </button>
+        </Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[2fr_1fr]">
         {/* Calendar */}
-        <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-            <span style={{ color: '#fff', fontWeight: 600, fontSize: 16 }}>{MONTHS[month]} {year}</span>
-            <div style={{ display: 'flex', gap: 8 }}>
+        <Card>
+          <div className="mb-5 flex items-center justify-between">
+            <span className="text-base font-semibold text-white">{MONTHS[month]} {year}</span>
+            <div className="flex gap-2">
               {[prevM, nextM].map((fn, i) => (
-                <button key={i} onClick={fn} style={{ width: 32, height: 32, background: ITEM, border: `1px solid ${BORDER}`, borderRadius: 8, color: TEXT2, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <button key={i} onClick={fn} className="flex size-8 items-center justify-center rounded-sm border border-line bg-surface-item text-ink-muted">
                   {i === 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
                 </button>
               ))}
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 8 }}>
-            {DAYS.map(d => <div key={d} style={{ textAlign: 'center', color: TEXT3, fontSize: 12, fontWeight: 500, padding: '6px 0' }}>{d}</div>)}
+          <div className="mb-2 grid grid-cols-7">
+            {DAYS.map(d => <div key={d} className="py-1.5 text-center text-xs font-medium text-ink-faint">{d}</div>)}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
+          <div className="grid grid-cols-7 gap-1">
             {Array.from({ length: firstDay }).map((_, i) => <div key={`e${i}`} />)}
             {Array.from({ length: days }).map((_, i) => {
               const day = i + 1;
@@ -409,94 +387,99 @@ export default function CalendarPage() {
               const isSel = selected === ds;
               const isToday = ds === today;
               return (
-                <div key={day} onClick={() => setSelected(ds)}
-                  style={{
-                    minHeight: 70, borderRadius: 10, padding: 6, cursor: 'pointer',
-                    background: isSel ? `${ACCENT}12` : isToday ? ITEM : 'transparent',
-                    border: `1px solid ${isSel ? `${ACCENT}50` : isToday ? BORDER : 'transparent'}`,
-                    display: 'flex', flexDirection: 'column',
-                  }}>
-                  <span style={{
-                    fontSize: 12, width: 22, height: 22, borderRadius: 999,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: isToday ? ACCENT : 'transparent',
-                    color: isToday ? '#000' : isSel ? ACCENT : TEXT2,
-                    fontWeight: isToday ? 700 : 400, marginBottom: 4,
-                  }}>{day}</span>
+                <div
+                  key={day}
+                  onClick={() => setSelected(ds)}
+                  className={cn(
+                    'flex min-h-[52px] cursor-pointer flex-col rounded-sm border p-1.5 sm:min-h-[70px]',
+                    isSel ? 'border-mint-500/50 bg-mint-500/10' : isToday ? 'border-line bg-surface-item' : 'border-transparent'
+                  )}
+                >
+                  <span className={cn(
+                    'mb-1 flex size-[22px] items-center justify-center rounded-pill text-xs',
+                    isToday ? 'bg-mint-500 font-bold text-black' : isSel ? 'text-mint-500' : 'text-ink-muted'
+                  )}>
+                    {day}
+                  </span>
                   {evs.slice(0, 2).map(ev => (
-                    <div key={ev.id} style={{ height: 5, borderRadius: 99, background: ACCENT, opacity: .7, marginBottom: 2 }} />
+                    <div key={ev.id} className="mb-0.5 h-[5px] rounded-pill bg-mint-500 opacity-70" />
                   ))}
-                  {evs.length > 2 && <span style={{ color: TEXT3, fontSize: 10 }}>+{evs.length - 2}</span>}
+                  {evs.length > 2 && <span className="text-[10px] text-ink-faint">+{evs.length - 2}</span>}
                 </div>
               );
             })}
           </div>
-        </div>
+        </Card>
 
         {/* Side panel */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-            <div style={{ color: '#fff', fontWeight: 600, fontSize: 15, marginBottom: 16 }}>
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="mb-4 text-[15px] font-semibold text-white">
               {selected
                 ? new Date(selected + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
                 : 'Gün Seçin'}
             </div>
             {selEvents.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="flex flex-col gap-2.5">
                 {selEvents.map(ev => (
-                  <div key={ev.id} style={{ background: ITEM, borderRadius: 12, padding: 12, cursor: 'pointer' }}
+                  <div
+                    key={ev.id}
                     onClick={() => setSelEvent(ev)}
-                    onMouseEnter={e => (e.currentTarget.style.background = `${ACCENT}10`)}
-                    onMouseLeave={e => (e.currentTarget.style.background = ITEM)}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                      <span style={{ background: `${ACCENT}15`, color: ACCENT, fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>{typeLabels[ev.type]}</span>
-                      <span style={{ fontSize: 12, color: ev.enrolled >= ev.capacity ? '#f87171' : TEXT3 }}>{ev.enrolled}/{ev.capacity}</span>
+                    className="cursor-pointer rounded-md bg-surface-item p-3 transition-colors hover:bg-mint-500/10"
+                  >
+                    <div className="mb-2 flex justify-between">
+                      <Badge tone="mint">{typeLabels[ev.type]}</Badge>
+                      <span className={cn('text-xs', ev.enrolled >= ev.capacity ? 'text-error' : 'text-ink-faint')}>{ev.enrolled}/{ev.capacity}</span>
                     </div>
-                    <div style={{ color: '#fff', fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
+                    <div className="text-sm font-semibold text-white">{ev.title}</div>
                     {[
                       { Icon: Clock, t: `${ev.startTime} – ${ev.endTime}` },
                       { Icon: MapPin, t: ev.room || '-' },
                       { Icon: Users, t: ev.trainer || 'Antrenör yok' },
                     ].map(({ Icon, t }) => (
-                      <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, color: TEXT3, fontSize: 12, marginTop: 5 }}>
-                        <Icon size={11} />{t}
+                      <div key={t} className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-faint">
+                        <Icon size={14} />{t}
                       </div>
                     ))}
-                    <div style={{ marginTop: 8, background: BORDER, borderRadius: 999, height: 5 }}>
-                      <div style={{ width: `${Math.min((ev.enrolled / ev.capacity) * 100, 100)}%`, height: 5, borderRadius: 999, background: ACCENT, boxShadow: `0 0 6px ${ACCENT}50` }} />
+                    <div className="mt-2 h-[5px] rounded-pill bg-line">
+                      <div
+                        className="h-[5px] rounded-pill bg-mint-500 shadow-glow-sm"
+                        style={{ width: `${Math.min((ev.enrolled / ev.capacity) * 100, 100)}%` }}
+                      />
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ color: TEXT3, fontSize: 13, textAlign: 'center', padding: '24px 0' }}>Bu gün için ders yok</p>
+              <p className="py-6 text-center text-sm text-ink-faint">Bu gün için ders yok</p>
             )}
-          </div>
+          </Card>
 
-          <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-            <div style={{ color: '#fff', fontWeight: 600, fontSize: 15, marginBottom: 16 }}>Yaklaşan Dersler</div>
+          <Card>
+            <div className="mb-4 text-[15px] font-semibold text-white">Yaklaşan Dersler</div>
             {upcoming.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="flex flex-col gap-2.5">
                 {upcoming.map(ev => (
-                  <div key={ev.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', borderRadius: 8, padding: '4px 0' }}
+                  <div
+                    key={ev.id}
                     onClick={() => { setSelEvent(ev); setSelected(ev.date); setYear(parseInt(ev.date.slice(0, 4))); setMonth(parseInt(ev.date.slice(5, 7)) - 1); }}
-                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.75')}
-                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}>
-                    <div style={{ width: 3, height: 32, borderRadius: 99, background: ACCENT, flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ color: '#fff', fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</div>
-                      <div style={{ color: TEXT3, fontSize: 11 }}>
+                    className="flex cursor-pointer items-center gap-2.5 rounded-sm py-1 transition-opacity hover:opacity-75"
+                  >
+                    <div className="h-8 w-[3px] shrink-0 rounded-pill bg-mint-500" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-white">{ev.title}</div>
+                      <div className="text-xs text-ink-faint">
                         {new Date(ev.date + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} · {ev.startTime}
                       </div>
                     </div>
-                    <span style={{ color: TEXT3, fontSize: 12 }}>{ev.enrolled}/{ev.capacity}</span>
+                    <span className="text-xs text-ink-faint">{ev.enrolled}/{ev.capacity}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ color: TEXT3, fontSize: 13, textAlign: 'center', padding: '16px 0' }}>Yaklaşan ders yok</p>
+              <p className="py-4 text-center text-sm text-ink-faint">Yaklaşan ders yok</p>
             )}
-          </div>
+          </Card>
         </div>
       </div>
 

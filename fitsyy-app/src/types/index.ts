@@ -49,3 +49,12 @@ export interface Transaction {
   date: string;
   paymentMethod?: string;
 }
+
+export interface AppNotification {
+  id: string;
+  type: 'member_join' | 'payment';
+  title: string;
+  message: string | null;
+  read: boolean;
+  createdAt: string;
+}

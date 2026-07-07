@@ -2,11 +2,15 @@ import { useState, useEffect } from 'react';
 import { Users, TrendingUp, Calendar, UserCheck } from 'lucide-react';
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import StatCard from '../components/StatCard';
+import { Card } from '../components/ui/Card';
+import { LoadingState } from '../components/ui/LoadingState';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { ACCENT, CARD, BORDER, ITEM, TEXT2, TEXT3 } from '../theme';
+import { ACCENT, CARD, BORDER } from '../theme';
 
 const MONTH_LABELS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const EXPENSE_COLOR = '#2a4a3a';
+const DIST_COLORS = [ACCENT, '#0d9e78', '#074d3b'];
 
 interface TodayClass {
   id: string;
@@ -70,9 +74,9 @@ export default function Dashboard() {
     const basicCount = members.filter(m => m.plan === 'basic').length;
     const toPercent = (n: number) => totalMembers > 0 ? Math.round((n / totalMembers) * 100) : 0;
     const memberDist: DistItem[] = [
-      { name: 'Premium', value: toPercent(premiumCount), color: ACCENT },
-      { name: 'Standard', value: toPercent(standardCount), color: '#1a8f6a' },
-      { name: 'Basic', value: toPercent(basicCount), color: '#0d4535' },
+      { name: 'Premium', value: toPercent(premiumCount), color: DIST_COLORS[0] },
+      { name: 'Standard', value: toPercent(standardCount), color: DIST_COLORS[1] },
+      { name: 'Basic', value: toPercent(basicCount), color: DIST_COLORS[2] },
     ];
 
     const activeStaff = staff.filter(s => s.status === 'active').length;
@@ -116,30 +120,21 @@ export default function Dashboard() {
   const today = new Date();
   const dateLabel = today.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-  if (loading || !stats) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300, color: TEXT3, fontSize: 14 }}>
-      Yükleniyor...
-    </div>
-  );
+  if (loading || !stats) return <LoadingState label="Genel bakış yükleniyor..." />;
 
   const hasMemberDist = stats.totalMembers > 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div className="flex flex-col gap-6">
 
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 700, margin: 0 }}>Genel Bakış</h2>
-          <p style={{ color: TEXT2, marginTop: 4, fontSize: 14 }}>{dateLabel}</p>
-        </div>
-        <button style={{ background: ACCENT, color: '#000', padding: '10px 18px', borderRadius: 12, border: 'none', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: `0 0 24px ${ACCENT}40` }}>
-          + Yeni Üye Ekle
-        </button>
+      <div>
+        <h2 className="text-2xl font-bold text-white">Genel Bakış</h2>
+        <p className="mt-1 text-sm text-ink-muted">{dateLabel}</p>
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           title="Toplam Üye"
           value={stats.totalMembers}
@@ -169,21 +164,21 @@ export default function Dashboard() {
       </div>
 
       {/* Charts Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
         {/* Area chart */}
-        <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+        <Card>
+          <div className="mb-5 flex items-start justify-between">
             <div>
-              <div style={{ color: '#fff', fontWeight: 600, fontSize: 15 }}>Gelir / Gider Analizi</div>
-              <div style={{ color: TEXT3, fontSize: 13, marginTop: 2 }}>Son 7 ay</div>
+              <div className="text-[15px] font-semibold text-white">Gelir / Gider Analizi</div>
+              <div className="mt-0.5 text-sm text-ink-faint">Son 7 ay</div>
             </div>
-            <div style={{ display: 'flex', gap: 16, fontSize: 12, color: TEXT2 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 999, background: ACCENT, display: 'inline-block' }} />
+            <div className="flex gap-4 text-xs text-ink-muted">
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block size-2.5 rounded-pill bg-mint-500" />
                 Gelir
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 999, background: '#2a4a3a', display: 'inline-block' }} />
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block size-2.5 rounded-pill" style={{ background: EXPENSE_COLOR }} />
                 Gider
               </span>
             </div>
@@ -196,13 +191,13 @@ export default function Dashboard() {
                   <stop offset="95%" stopColor={ACCENT} stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2a4a3a" stopOpacity={0.5} />
-                  <stop offset="95%" stopColor="#2a4a3a" stopOpacity={0} />
+                  <stop offset="5%" stopColor={EXPENSE_COLOR} stopOpacity={0.5} />
+                  <stop offset="95%" stopColor={EXPENSE_COLOR} stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#16162a" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: TEXT3, fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: TEXT3, fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#161628" vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: '#44445a', fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#44445a', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
               <Tooltip
                 contentStyle={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, color: '#f1f5f9' }}
                 formatter={v => `${Number(v).toLocaleString('tr-TR')} TL`}
@@ -211,12 +206,12 @@ export default function Dashboard() {
               <Area type="monotone" dataKey="gider" stroke="#2a6a50" strokeWidth={2} fill="url(#g2)" />
             </AreaChart>
           </ResponsiveContainer>
-        </div>
+        </Card>
 
         {/* Pie */}
-        <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-          <div style={{ color: '#fff', fontWeight: 600, fontSize: 15 }}>Üyelik Dağılımı</div>
-          <div style={{ color: TEXT3, fontSize: 13, marginTop: 2, marginBottom: 16 }}>Paket bazlı</div>
+        <Card>
+          <div className="text-[15px] font-semibold text-white">Üyelik Dağılımı</div>
+          <div className="mb-4 mt-0.5 text-sm text-ink-faint">Paket bazlı</div>
           {hasMemberDist ? (
             <>
               <ResponsiveContainer width="100%" height={160}>
@@ -230,43 +225,43 @@ export default function Dashboard() {
                   />
                 </PieChart>
               </ResponsiveContainer>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+              <div className="mt-2 flex flex-col gap-2">
                 {stats.memberDist.map(item => (
-                  <div key={item.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, color: TEXT2 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: 999, background: item.color, display: 'inline-block' }} />
+                  <div key={item.name} className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-2 text-ink-muted">
+                      <span className="inline-block size-2.5 rounded-pill" style={{ background: item.color }} />
                       {item.name}
                     </span>
-                    <span style={{ color: '#fff', fontWeight: 500 }}>%{item.value}</span>
+                    <span className="font-medium text-white">%{item.value}</span>
                   </div>
                 ))}
               </div>
             </>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 180, color: TEXT3, fontSize: 13 }}>
+            <div className="flex h-[180px] items-center justify-center text-sm text-ink-faint">
               Henüz üye yok
             </div>
           )}
-        </div>
+        </Card>
       </div>
 
       {/* Today's classes */}
-      <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 16, padding: 20 }}>
-        <div style={{ color: '#fff', fontWeight: 600, fontSize: 15, marginBottom: 16 }}>Bugünkü Dersler</div>
+      <Card>
+        <div className="mb-4 text-[15px] font-semibold text-white">Bugünkü Dersler</div>
         {stats.todayClasses.length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5">
             {stats.todayClasses.map(cls => (
-              <div key={cls.id} style={{ display: 'flex', alignItems: 'center', gap: 14, background: ITEM, borderRadius: 12, padding: 12 }}>
-                <div style={{ width: 3, height: 44, borderRadius: 99, background: ACCENT, flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{cls.title}</div>
-                  <div style={{ color: TEXT3, fontSize: 12, marginTop: 2 }}>
+              <div key={cls.id} className="flex items-center gap-3.5 rounded-md bg-surface-item p-3">
+                <div className="h-11 w-[3px] shrink-0 rounded-pill bg-mint-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-white">{cls.title}</div>
+                  <div className="mt-0.5 text-xs text-ink-faint">
                     {cls.trainer ?? 'Antrenör yok'} · {cls.room ?? '-'}
                   </div>
                 </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <div style={{ color: TEXT2, fontSize: 13, fontWeight: 500 }}>{cls.start_time}–{cls.end_time}</div>
-                  <div style={{ fontSize: 12, marginTop: 2, color: cls.enrolled >= cls.capacity ? '#f87171' : TEXT3 }}>
+                <div className="shrink-0 text-right">
+                  <div className="text-sm font-medium text-ink-muted">{cls.start_time}–{cls.end_time}</div>
+                  <div className={`mt-0.5 text-xs ${cls.enrolled >= cls.capacity ? 'text-error' : 'text-ink-faint'}`}>
                     {cls.enrolled}/{cls.capacity}
                   </div>
                 </div>
@@ -274,11 +269,11 @@ export default function Dashboard() {
             ))}
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '40px 0', color: TEXT3, fontSize: 13 }}>
+          <div className="py-10 text-center text-sm text-ink-faint">
             Bugün planlanmış ders yok
           </div>
         )}
-      </div>
+      </Card>
 
     </div>
   );
