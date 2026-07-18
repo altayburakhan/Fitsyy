@@ -58,3 +58,33 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
 }
+
+export interface Equipment {
+  id: string;
+  name: string;
+  category: 'cardio' | 'strength' | 'free_weights' | 'accessory' | 'other';
+  quantity: number;
+  status: 'active' | 'maintenance' | 'broken';
+  location: string;
+  purchaseDate: string;
+  notes: string;
+}
+
+export interface Court {
+  id: string;
+  name: string;
+  sportType: 'tennis' | 'basketball' | 'football' | 'volleyball' | 'padel' | 'badminton' | 'other';
+  status: 'active' | 'maintenance';
+  hourlyRate: number;
+}
+
+export interface CourtBooking {
+  id: string;
+  courtId: string;
+  customerName: string;
+  memberId: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: 'confirmed' | 'cancelled';
+}

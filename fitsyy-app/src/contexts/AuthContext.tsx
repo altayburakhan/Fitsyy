@@ -2,10 +2,13 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
+type GymType = 'fitness' | 'pilates' | 'sports';
+
 interface Profile {
   gym_id: string;
   full_name: string;
   role: 'owner' | 'manager' | 'employee';
+  gymType: GymType;
 }
 
 interface AuthContextType {
@@ -28,10 +31,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function fetchProfile(userId: string) {
     const { data } = await supabase
       .from('profiles')
-      .select('gym_id, full_name, role')
+      .select('gym_id, full_name, role, gyms(type)')
       .eq('id', userId)
       .single();
-    setProfile(data);
+    if (!data) { setProfile(null); return; }
+    const gyms = data.gyms as unknown as { type: GymType } | { type: GymType }[] | null;
+    const gymType = (Array.isArray(gyms) ? gyms[0]?.type : gyms?.type) ?? 'fitness';
+    setProfile({ gym_id: data.gym_id, full_name: data.full_name, role: data.role, gymType });
   }
 
   useEffect(() => {

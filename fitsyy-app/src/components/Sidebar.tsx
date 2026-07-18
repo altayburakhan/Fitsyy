@@ -3,19 +3,21 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Calendar, UserCheck,
   TrendingUp, Dumbbell, Settings, LogOut, Bell, Activity,
-  ChevronLeft, ChevronRight, CheckCheck,
+  ChevronLeft, ChevronRight, CheckCheck, Wrench, LandPlot,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../hooks/useNotifications';
 
 const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['owner', 'manager', 'employee'] },
-  { to: '/members', icon: Users, label: 'Uyeler', roles: ['owner', 'manager', 'employee'] },
-  { to: '/calendar', icon: Calendar, label: 'Takvim', roles: ['owner', 'manager', 'employee'] },
-  { to: '/staff', icon: UserCheck, label: 'Calisanlar', roles: ['owner', 'manager'] },
-  { to: '/finance', icon: TrendingUp, label: 'Finans', roles: ['owner', 'manager'] },
-  { to: '/activities', icon: Activity, label: 'Aktiviteler', roles: ['owner', 'manager', 'employee'] },
+  { to: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['owner', 'manager', 'employee'], gymTypes: ['fitness', 'pilates', 'sports'] },
+  { to: '/members', icon: Users, label: 'Uyeler', roles: ['owner', 'manager', 'employee'], gymTypes: ['fitness', 'pilates', 'sports'] },
+  { to: '/calendar', icon: Calendar, label: 'Takvim', roles: ['owner', 'manager', 'employee'], gymTypes: ['fitness', 'pilates', 'sports'] },
+  { to: '/equipment', icon: Wrench, label: 'Ekipman', roles: ['owner', 'manager', 'employee'], gymTypes: ['fitness'] },
+  { to: '/courts', icon: LandPlot, label: 'Kortlar', roles: ['owner', 'manager', 'employee'], gymTypes: ['sports'] },
+  { to: '/staff', icon: UserCheck, label: 'Calisanlar', roles: ['owner', 'manager'], gymTypes: ['fitness', 'pilates', 'sports'] },
+  { to: '/finance', icon: TrendingUp, label: 'Finans', roles: ['owner', 'manager'], gymTypes: ['fitness', 'pilates', 'sports'] },
+  { to: '/activities', icon: Activity, label: 'Aktiviteler', roles: ['owner', 'manager', 'employee'], gymTypes: ['fitness', 'pilates', 'sports'] },
 ];
 
 const roleLabels: Record<string, string> = {
@@ -45,8 +47,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const { notifications, unreadCount, markAllRead } = useNotifications(profile?.gym_id);
 
-  const visibleNavItems = navItems.filter(({ roles }) =>
-    roles.includes(profile?.role ?? '')
+  const visibleNavItems = navItems.filter(({ roles, gymTypes }) =>
+    roles.includes(profile?.role ?? '') && gymTypes.includes(profile?.gymType ?? 'fitness')
   );
 
   async function handleSignOut() {

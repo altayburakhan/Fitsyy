@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, TrendingUp, Calendar, UserCheck } from 'lucide-react';
+import { Users, TrendingUp, Calendar, UserCheck, Wrench, LandPlot, PieChart as PieChartIcon, Clock, User } from 'lucide-react';
 import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import StatCard from '../components/StatCard';
 import { Card } from '../components/ui/Card';
@@ -26,6 +26,14 @@ interface TodayClass {
 interface ChartPoint { month: string; gelir: number; gider: number; }
 interface DistItem { name: string; value: number; color: string; }
 
+interface TodayBooking {
+  id: string;
+  courtName: string;
+  customerName: string;
+  startTime: string;
+  endTime: string;
+}
+
 interface Stats {
   totalMembers: number;
   activeMembers: number;
@@ -37,6 +45,12 @@ interface Stats {
   todayEnrolled: number;
   memberDist: DistItem[];
   revenueChart: ChartPoint[];
+  // gym_type'a özel
+  classFillRate: number;
+  equipmentActive: number;
+  equipmentMaintenance: number;
+  equipmentBroken: number;
+  todayBookings: TodayBooking[];
 }
 
 export default function Dashboard() {
@@ -51,20 +65,53 @@ export default function Dashboard() {
 
   async function loadStats() {
     const gymId = profile!.gym_id;
+    const gymType = profile!.gymType;
     const today = new Date();
     const todayStr = today.toISOString().split('T')[0];
 
-    const [membersRes, staffRes, classesRes, transactionsRes] = await Promise.all([
+    const [membersRes, staffRes, classesRes, transactionsRes, equipmentRes, bookingsRes] = await Promise.all([
       supabase.from('members').select('status, plan').eq('gym_id', gymId),
       supabase.from('staff').select('role, status').eq('gym_id', gymId),
       supabase.from('class_events').select('*').eq('gym_id', gymId).eq('date', todayStr),
       supabase.from('transactions').select('type, amount, date').eq('gym_id', gymId),
+      gymType === 'fitness'
+        ? supabase.from('equipment').select('status').eq('gym_id', gymId)
+        : Promise.resolve({ data: [] as { status: string }[] }),
+      gymType === 'sports'
+        ? supabase.from('court_bookings').select('id, customer_name, start_time, end_time, court_id, courts(name)').eq('gym_id', gymId).eq('date', todayStr).eq('status', 'confirmed').order('start_time', { ascending: true })
+        : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     ]);
+
+    const allClassesRes = gymType === 'pilates'
+      ? await supabase.from('class_events').select('capacity, enrolled').eq('gym_id', gymId)
+      : { data: [] as { capacity: number; enrolled: number }[] };
+    const allClasses = allClassesRes.data ?? [];
+    const totalCapacity = allClasses.reduce((s, c) => s + (c.capacity ?? 0), 0);
+    const totalEnrolled = allClasses.reduce((s, c) => s + (c.enrolled ?? 0), 0);
+    const classFillRate = totalCapacity > 0 ? Math.round((totalEnrolled / totalCapacity) * 100) : 0;
 
     const members = membersRes.data ?? [];
     const staff = staffRes.data ?? [];
     const todayClasses = (classesRes.data ?? []) as TodayClass[];
     const transactions = transactionsRes.data ?? [];
+    const equipmentRows = equipmentRes.data ?? [];
+    const bookingRows = bookingsRes.data ?? [];
+
+    const equipmentActive = equipmentRows.filter(e => e.status === 'active').length;
+    const equipmentMaintenance = equipmentRows.filter(e => e.status === 'maintenance').length;
+    const equipmentBroken = equipmentRows.filter(e => e.status === 'broken').length;
+
+    const todayBookings: TodayBooking[] = bookingRows.map(r => {
+      const courts = r.courts as unknown as { name: string } | { name: string }[] | null;
+      const courtName = Array.isArray(courts) ? courts[0]?.name : courts?.name;
+      return {
+        id: r.id as string,
+        courtName: courtName ?? '-',
+        customerName: r.customer_name as string,
+        startTime: (r.start_time as string).slice(0, 5),
+        endTime: (r.end_time as string).slice(0, 5),
+      };
+    });
 
     const totalMembers = members.length;
     const activeMembers = members.filter(m => m.status === 'active').length;
@@ -113,6 +160,7 @@ export default function Dashboard() {
       activeStaff, trainerCount, receptionCount,
       todayClasses, todayEnrolled,
       memberDist, revenueChart,
+      classFillRate, equipmentActive, equipmentMaintenance, equipmentBroken, todayBookings,
     });
     setLoading(false);
   }
@@ -244,6 +292,69 @@ export default function Dashboard() {
           )}
         </Card>
       </div>
+
+      {/* gym_type'a özel bölüm */}
+      {profile?.gymType === 'fitness' && (
+        <Card>
+          <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold text-white">
+            <Wrench size={16} className="text-mint-500" /> Ekipman Durumu
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { label: 'Aktif', value: stats.equipmentActive, tone: 'text-mint-500' },
+              { label: 'Bakımda', value: stats.equipmentMaintenance, tone: 'text-warning' },
+              { label: 'Arızalı', value: stats.equipmentBroken, tone: 'text-error' },
+            ].map(({ label, value, tone }) => (
+              <div key={label} className="rounded-md bg-surface-item p-4 text-center">
+                <div className={`text-2xl font-bold ${tone}`}>{value}</div>
+                <div className="mt-1 text-xs text-ink-faint">{label}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {profile?.gymType === 'pilates' && (
+        <Card>
+          <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold text-white">
+            <PieChartIcon size={16} className="text-mint-500" /> Ders Doluluk Oranı
+          </div>
+          <div className="flex items-center gap-5">
+            <div className="text-4xl font-bold text-mint-500">%{stats.classFillRate}</div>
+            <div className="h-2.5 flex-1 overflow-hidden rounded-pill bg-surface-item">
+              <div className="h-full rounded-pill bg-mint-500" style={{ width: `${stats.classFillRate}%` }} />
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {profile?.gymType === 'sports' && (
+        <Card>
+          <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold text-white">
+            <LandPlot size={16} className="text-mint-500" /> Bugünkü Rezervasyonlar ({stats.todayBookings.length})
+          </div>
+          {stats.todayBookings.length > 0 ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5">
+              {stats.todayBookings.map(b => (
+                <div key={b.id} className="flex items-center gap-3.5 rounded-md bg-surface-item p-3">
+                  <div className="h-11 w-[3px] shrink-0 rounded-pill bg-mint-500" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-white">
+                      <User size={12} className="text-ink-faint" /> {b.customerName}
+                    </div>
+                    <div className="mt-0.5 text-xs text-ink-faint">{b.courtName}</div>
+                  </div>
+                  <div className="shrink-0 text-right text-sm font-medium text-ink-muted">
+                    <span className="flex items-center gap-1"><Clock size={11} /> {b.startTime}–{b.endTime}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-10 text-center text-sm text-ink-faint">Bugün için rezervasyon yok</div>
+          )}
+        </Card>
+      )}
 
       {/* Today's classes */}
       <Card>
