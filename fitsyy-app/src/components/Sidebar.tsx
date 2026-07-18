@@ -45,7 +45,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { signOut, profile } = useAuth();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
-  const { notifications, unreadCount, markAllRead } = useNotifications(profile?.gym_id);
+  const { notifications, unreadCount, markAllRead } = useNotifications(profile?.gym_id, profile ? { notifyMemberJoin: profile.notifyMemberJoin, notifyPayment: profile.notifyPayment } : undefined);
 
   const visibleNavItems = navItems.filter(({ roles, gymTypes }) =>
     roles.includes(profile?.role ?? '') && gymTypes.includes(profile?.gymType ?? 'fitness')

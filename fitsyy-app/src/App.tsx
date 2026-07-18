@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Sidebar from './components/Sidebar';
-import Dashboard from './pages/Dashboard';
-import Members from './pages/Members';
-import CalendarPage from './pages/CalendarPage';
-import Staff from './pages/Staff';
-import Finance from './pages/Finance';
-import Activities from './pages/Activities';
-import Settings from './pages/Settings';
-import Equipment from './pages/Equipment';
-import Courts from './pages/Courts';
-import Login from './pages/Login';
-import Onboarding from './pages/Onboarding';
+import { LoadingState } from './components/ui/LoadingState';
 import { cn } from './lib/utils';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Members = lazy(() => import('./pages/Members'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const Staff = lazy(() => import('./pages/Staff'));
+const Finance = lazy(() => import('./pages/Finance'));
+const Activities = lazy(() => import('./pages/Activities'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Equipment = lazy(() => import('./pages/Equipment'));
+const Courts = lazy(() => import('./pages/Courts'));
+const Login = lazy(() => import('./pages/Login'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
 
 function Layout({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 1024);
@@ -60,6 +62,7 @@ function AppRoutes() {
   if (loading) return null;
 
   return (
+    <Suspense fallback={<LoadingState label="Yükleniyor..." />}>
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/onboarding" element={
@@ -77,6 +80,7 @@ function AppRoutes() {
       <Route path="/activities" element={<ProtectedRoute><Layout><Activities /></Layout></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute>} />
     </Routes>
+    </Suspense>
   );
 }
 

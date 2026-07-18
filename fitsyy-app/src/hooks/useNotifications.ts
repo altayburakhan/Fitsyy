@@ -13,21 +13,35 @@ function mapRow(r: Record<string, unknown>): AppNotification {
   };
 }
 
-export function useNotifications(gymId: string | undefined) {
+interface NotificationPrefs {
+  notifyMemberJoin: boolean;
+  notifyPayment: boolean;
+}
+
+export function useNotifications(gymId: string | undefined, prefs?: NotificationPrefs) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const notifyMemberJoin = prefs?.notifyMemberJoin !== false;
+  const notifyPayment = prefs?.notifyPayment !== false;
+
   const load = useCallback(async () => {
     if (!gymId) return;
+    const allowedTypes: AppNotification['type'][] = [
+      ...(notifyMemberJoin ? (['member_join'] as const) : []),
+      ...(notifyPayment ? (['payment'] as const) : []),
+    ];
+    if (allowedTypes.length === 0) { setNotifications([]); setLoading(false); return; }
     const { data } = await supabase
       .from('notifications')
       .select('*')
       .eq('gym_id', gymId)
+      .in('type', allowedTypes)
       .order('created_at', { ascending: false })
       .limit(20);
     setNotifications((data ?? []).map(mapRow));
     setLoading(false);
-  }, [gymId]);
+  }, [gymId, notifyMemberJoin, notifyPayment]);
 
   useEffect(() => {
     if (!gymId) return;
@@ -39,13 +53,16 @@ export function useNotifications(gymId: string | undefined) {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `gym_id=eq.${gymId}` },
         payload => {
-          setNotifications(prev => [mapRow(payload.new as Record<string, unknown>), ...prev].slice(0, 20));
+          const row = mapRow(payload.new as Record<string, unknown>);
+          if (row.type === 'member_join' && !notifyMemberJoin) return;
+          if (row.type === 'payment' && !notifyPayment) return;
+          setNotifications(prev => [row, ...prev].slice(0, 20));
         }
       )
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [gymId, load]);
+  }, [gymId, load, notifyMemberJoin, notifyPayment]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 

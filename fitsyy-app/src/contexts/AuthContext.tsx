@@ -9,6 +9,9 @@ interface Profile {
   full_name: string;
   role: 'owner' | 'manager' | 'employee';
   gymType: GymType;
+  gymName: string;
+  notifyMemberJoin: boolean;
+  notifyPayment: boolean;
 }
 
 interface AuthContextType {
@@ -31,13 +34,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function fetchProfile(userId: string) {
     const { data } = await supabase
       .from('profiles')
-      .select('gym_id, full_name, role, gyms(type)')
+      .select('gym_id, full_name, role, notify_member_join, notify_payment, gyms(type, name)')
       .eq('id', userId)
       .single();
     if (!data) { setProfile(null); return; }
-    const gyms = data.gyms as unknown as { type: GymType } | { type: GymType }[] | null;
-    const gymType = (Array.isArray(gyms) ? gyms[0]?.type : gyms?.type) ?? 'fitness';
-    setProfile({ gym_id: data.gym_id, full_name: data.full_name, role: data.role, gymType });
+    const gyms = data.gyms as unknown as { type: GymType; name: string } | { type: GymType; name: string }[] | null;
+    const gym = Array.isArray(gyms) ? gyms[0] : gyms;
+    setProfile({
+      gym_id: data.gym_id,
+      full_name: data.full_name,
+      role: data.role,
+      gymType: gym?.type ?? 'fitness',
+      gymName: gym?.name ?? '',
+      notifyMemberJoin: data.notify_member_join ?? true,
+      notifyPayment: data.notify_payment ?? true,
+    });
   }
 
   useEffect(() => {
